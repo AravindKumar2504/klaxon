@@ -1057,6 +1057,33 @@ In a session of its own, at his word ("can we continue with klaxon week 8 here?"
   - (d) The relabel, the side-by-side report, the label pick and the panel's folders wait until after the runs. The report works them out from saved fields, so no run depends on them.
   - (e) The week's docs go on item 3's branch.
 
+## 2026-11-20 to 23 (week 8: items 2 to 4, and the push)
+
+In item 3's session, which took items 2 and 4 too, at his word ("Do this task here", for both, 2026-11-22). Each step that ran or changed the repo had his word at the time, after a preview where one is named below.
+
+- **The 72 runs: started at 11:12 AM EST on Fri Nov 20, when the seat's usage window reset** (Aravind), with the Mac plugged in.
+- **Each batch of evidence committed at his word** ("Yes, commit it"; for his labels, "Yes, commit them"). The runs and the judge's grades each after a privacy scan.
+- **The judge on every diagnosis: "Yes, run it"** (2026-11-20). Its one run with no verdict is kept as recorded, not asked again: its why ran 306 characters, over the limit of 300, and his label settles it.
+- **The label pick takes every false-alarm and missing-deploys run, always: "Yes, make it"** (2026-11-22, after a preview). Then every run the graders disagree on, then runs drawn at random (seed 11).
+- **24 labels: "ok, use TOTAL=24"** (2026-11-22). A fixed total, so the number picked says nothing about how many runs the graders disagree on.
+- **The loops side by side: "Yes, draft it", then "Yes, add it"** (2026-11-22, after a preview of the draft on the saved runs). A run counts by its settled verdict: his label; else the rule's, where the judge gives the same; else unsettled, never a miss. A run with no diagnosis names nothing. Without `SHOW_JUDGE=1`, a run he has not labeled stays unsettled, so nothing shows the judge's verdict before his.
+- **Items 2 and 4 in item 3's session: "Do this task here", for both** (2026-11-22), over a session of their own each.
+- **Item 2's stack checks, as soon as he was home** (2026-11-23), with Docker on only for them.
+- **The integration test's fix, and item 4's design: "Yes, both"** (2026-11-23, after a preview of each). The test waits for the lag gauge's labels, not just its name.
+- **OpenHands never touches the stack** (item 4's design). At fault 1's alert, Klaxon's read-only tools answer a fixed list of questions, saved as files under their call ids, and the stack stops. OpenHands' agent reads the files in its publisher's sandbox, mounted read-only, with glob, grep and the planning editor only; a hook refuses any other tool, and fails closed. Klaxon's contract reads its last message, and the run is labeled as a local model's and graded by the rule. So nothing it does can change the stack, and each run reads answers that stay on disk.
+- **OpenHands installed: "Yes, install it"** (2026-11-23). Its SDK, 1.60.1 (four packages, each pinned), in a venv of its own (`.venv-openhands`, kept out of git), and its publisher's sandbox image, 1.60.1, for arm64.
+- **The snapshots, then the runs: "run the openhands snapshots now", then "Yes, run them"** (2026-11-23).
+- **After the first try broke: "ok, rerun them when the mutants pass"** (2026-11-23). The try broke on this side, not the agent's, so it is not a result: it is kept out of the repo, and a run that broke on this side or left no summary is never saved. A time limit is still a result.
+- **A second batch, with the tools called in the model's text: "Add the second batch"** (2026-11-23), after each of the first batch's three runs ended in one message and no tool call. The same snapshots, copied unchanged into folders of their own; the first batch's runs untouched.
+- **Push what week 8 has built** (Aravind, 2026-11-23): the branch, after a privacy scan of its 30 commits.
+- **Merge into `main` now: "Merge now"** (2026-11-23, over after his review). The first week merged before its review. The week's review and its fixes follow on the same branch, and each push still needs his word.
+- **Defaults, beyond his picks.**
+  - (a) The snapshot asks the read-only tools for service health, recent deploys, the money check, the list of Klaxon's metrics, and error traces and recent traces (up to 20 each); then each listed metric over 15 minutes (up to 25), each service's logs, all and errors only (50 lines each), and up to 10 of the traces found. 43 answers on each seed.
+  - (b) OpenHands' runs: 30 steps and 900 s at most; temperature 0, and reasoning effort "none", not the SDK's "high"; Ollama on 127.0.0.1 only, with a context of 24,576 tokens.
+  - (c) Its answer is read strictly first, else from its last fenced JSON block, and the run says which. The run also records which files it opened, and any it cited without opening.
+  - (d) Its table is `make openhands-compare`, not `make eval-report`, whose mode labels would misname these runs (known gap 16 (g)).
+  - (e) Week 8's two rehearsals live in `evidence/week8/go-receiver/`, moved there unchanged, so week 4's report stays as it was (known gap 17 (d)).
+
 ## 2026-11-25
 
 - **Credit in the docs** (Aravind). Every decision in this log is his. The docs describe the work and its results, not who typed it, and the README's opening names the AI coding agent once. Run records under `evidence/` stay exactly as saved.
