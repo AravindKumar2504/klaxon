@@ -1349,3 +1349,13 @@ What you chose, and what you should be able to explain about each part. The list
 - Calibration, with a Brier score: does the stated confidence match being right? With almost every run right, there is little to measure, and the report will say so.
 
 **What waits for your word.** The hash, by Fri Nov 27. The Week 9 defaults. And whether to cut Terraform and move the video, the write-up and the resume bullets after Dec 4.
+
+## Week 9 so far (2026-11-27)
+
+**What the statistics say** (`make eval-stats RUNS=evidence/week8/2026-11-20T161208Z_suite_claude-opus-5-5_plain-langgraph-multi SHOW_JUDGE=1`; STATUS, Week 9, has every number).
+- Against your 24 labels, the rule agrees on 13 and the judge on 18 of 23. Both kappas are about zero or below: no better than chance. Be ready to explain why that is not "the graders are useless". These 24 were picked mostly where the graders disagree, or where the case is hard (the false alarm, missing deploys). A sample picked for disagreement makes agreement look worse than it is on ordinary runs.
+- On the 6 labels drawn at random, the rule, the judge and you all said "names the cause" every time. Agreement there is 6 of 6, but kappa has no value: when everyone gives one same answer, chance alone would agree every time. Six labels cannot show much either way; the Wilson interval, 61% to 100%, says so.
+- 24 of 24 for the plain loop still has an interval of 86% to 100%. That is why the held-out faults matter.
+- pass^3 is stricter than a rate: the plain loop named every case on every seed (8 of 8), LangGraph 6 of 8, the multi-agent loop 7 of 8.
+
+**What the repair proof's core does.** It reads invariant 1's findings, keeps each double-posted event's first posting, plans reversals for the rest, copies the ledger into SQLite, applies them there, and runs invariants 1 to 3 on the copy. It never writes to the ledger it reads. It refuses anything that is not money booked twice: a lost event is a missing posting, not an extra one, and a posting the provider never sent needs a person to find out where it came from.

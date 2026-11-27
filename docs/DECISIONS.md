@@ -1115,3 +1115,13 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
   - (d) The clock reads the money every 15 s, the alert rules' interval, and shows growth per minute since the request.
   - (e) The statistics' bootstrap: 10,000 resamples, seed 11.
 - **The docs.** `PLAN.md`: "The plan to Dec 20", and its INFO section, which now describes the 250-point final (it named the older Assignment 10). `docs/HELD-OUT.md`. `STATUS.md`: known gap 18, Needs Aravind, and the Week 9 list. `STUDY-NOTES.md`: "The plan to Dec 20".
+
+## 2026-11-27 (week 9: the statistics and the repair proof's core)
+
+- **The plan committed, and the building begun: "Yes, commit and build"** (Aravind, 2026-11-26, asked "Commit these plan docs and start building week 9?"). The plan is `90a9a7d`. The Week 9 defaults (a) to (e) are being built as written; he can still change any of them.
+- **First, what changes nothing in the agent.** The statistics and the repair proof's core come first. Verification calling the repair proof, and the clock, change files in `src/klaxon/agent/`, so they wait until his hash is committed (`docs/HELD-OUT.md`).
+- **Defaults, beyond his picks.**
+  - (f) Which labels were drawn at random is worked out again from week 8's pick: neither a run the graders disagree on nor one of a case always picked. It holds for week 8's labels; on earlier weeks' it is an estimate, and the module says so.
+  - (g) Confidence bands with edges at 0.6, 0.7, 0.8 and 0.9; "partly" counts as not right in the Brier score.
+  - (h) A plan's id is "p-" and the first 4 hex digits of its SHA-256, like a request's "r-" id; its SHA-256 covers its cutoff and its reversals.
+  - (i) The repair proof lives in `klaxon.checks`, beside the money check, not in the agent.
