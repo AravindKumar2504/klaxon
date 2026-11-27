@@ -1321,3 +1321,31 @@ Each box is a node, one part of a run. Each arrow is a decision. Every stop rule
 **The crash that was nearly a result.** The first OpenHands try broke on our side: the runner named the agent's tools without loading their code. It was nearly saved as "no diagnosis", which would have blamed the agent for our bug. Now a run that breaks on our side is never saved.
 
 **Why `main` moved before your review.** You chose it on 2026-11-23. Its tip passed `make test` and CI. What is left is new work on the same branch: the gated run on fault 5, item 3's error analysis, and the week's review.
+
+## The plan to Dec 20 (decided 2026-11-26)
+
+What you chose, and what you should be able to explain about each part. The list and its dates: STATUS, "Week 9"; `PLAN.md`, "The plan to Dec 20".
+
+**Held-out faults.** A score on cases you tuned against says little. In week 8, every loop named the cause on every fault-case run, so those cases cannot show a miss. Held-out cases are set aside before tuning. Yours are written by you alone and fixed by a SHA-256 first (`docs/HELD-OUT.md`).
+- A SHA-256 is a fingerprint of a file's bytes. Change one byte and the fingerprint changes completely, and nobody can work back from it to the text. So committing only the hash proves later that the file is the one you wrote by that date, without showing it now.
+- It does not prove that nobody read the file. That rests on a rule (your coding agent never opens it) and on its path being in no Klaxon file.
+- The freeze: the agent is tagged before the faults are built. `git diff heldout-freeze -- src/klaxon/agent` then shows the agent did not change after it.
+- Why the deploys tool's description changes first: it names every setting the model may see. A new bad setting added for a held-out fault would show up there, a hint the other cases never gave.
+
+**The repair proof.** A rollback stops new damage but repairs nothing: money booked twice stays booked twice.
+- A ledger never edits or deletes. A wrong posting is cancelled by a reversal: a new transaction with the same lines, debit and credit swapped, pointing at the original. The database enforces it: `ledger_writer` has no UPDATE or DELETE, and a posting can be reversed only once.
+- The plan is proven on a copy, because Klaxon's database role can only read. The copy is the first piece's SQLite ledger, which has the same tables, so the money check runs on it unchanged.
+- You apply it, not Klaxon. Your decision of 2026-10-19 stands, and Klaxon's database role still writes nothing.
+- `make repair-apply` checks the plan again inside one transaction, because the books can change between the plan and your command (known gap 18 (a)). Any difference rolls the whole thing back.
+
+**The damage clock.** Week 4 measured damage growing while a request waited: fault 4 had 149 overcharged payments at the request and 1,080 at the action, 5 min 23 s later. The clock shows that growth while you decide.
+- It sits outside the sealed request. The request's SHA-256 covers what was planned, and the clock changes every 15 s. So the reading you saw goes in the log line of your decision, and the gate stays bound to what the approver saw.
+
+**The statistics.**
+- Cohen's kappa: agreement beyond what chance alone would give. 1 is perfect; 0 is no better than chance.
+- A bootstrap interval: draw the labeled runs again at random, with replacement, many times, and work out kappa each time. The middle 95% of those values is the interval. With few labels it is wide, and that is the honest answer.
+- pass^3: a case passes only if all three seeds named the cause. It is stricter than an average.
+- A Wilson interval: a range for a rate measured on a small sample. Even 24 of 24 has a low end well under 100%.
+- Calibration, with a Brier score: does the stated confidence match being right? With almost every run right, there is little to measure, and the report will say so.
+
+**What waits for your word.** The hash, by Fri Nov 27. The Week 9 defaults. And whether to cut Terraform and move the video, the write-up and the resume bullets after Dec 4.
