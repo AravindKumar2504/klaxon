@@ -1087,3 +1087,31 @@ In item 3's session, which took items 2 and 4 too, at his word ("Do this task he
 ## 2026-11-25
 
 - **Credit in the docs** (Aravind). Every decision in this log is his. The docs describe the work and its results, not who typed it, and the README's opening names the AI coding agent once. Run records under `evidence/` stay exactly as saved.
+
+## 2026-11-26 (what Klaxon adds by Dec 20)
+
+On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a second look that compared combinations, with his own idea: the money repair and the damage clock alone. Asked "Go with 1, 3, 4 and 5?", he answered **"Yes, go with it"** (2026-11-26).
+
+- **What Klaxon adds** (Aravind):
+  - **A repair proof for money booked twice.** After verification, code takes the double postings from the money check, reverses them on a copy of the ledger, and runs the invariants again. It writes nothing, and the model sees nothing new.
+  - **Held-out faults.** One or two, whose causes he writes alone and fixes with a SHA-256 before anything else in the agent changes. They are built and run only after the agent is frozen and tagged (`docs/HELD-OUT.md`).
+  - **A damage clock in `make approve`.** The live damage while a request waits, read by code, and its growth per minute. The reading he saw is logged with his decision.
+  - **Statistics on the saved runs.** Agreement with his labels as kappa with intervals, first on the labels drawn at random; pass^3 per case and loop; and calibration.
+- **Over:** the first look's top three (the repair, then committed by Klaxon after a second approval; a measured injection suite; the held-out faults), and the repair and the clock alone.
+- **Why:**
+  - INFO 7375's final grades "a held-out set, at least five deliberate failure cases" (30 of its 250 points). No Klaxon case is held out, and in week 8 each loop named the cause on all 18 fault-case runs. So the eight cases cannot show what Klaxon misses.
+  - A rollback fixes the code, not the money. After fault 1's approved rollback in week 4, 28 events stayed counted more than once, and the books stayed $1,531.87 ahead of the provider.
+  - Damage grows while a request waits. In week 4, fault 4's overcharged payments went from 149 at the request to 1,080 at the action, while the request waited 5 min 23 s.
+  - His hours. These four need about 7 of them, about 4 before Dec 4. The measured injection suite would add about 2 in his busiest week. These are estimates, about 40% either way.
+- **What stays:**
+  - His 2026-10-19 decision: Klaxon's only write is a rollback, and money repairs stay proposals. He applies a proven repair himself, with a command he runs in his own terminal (`make repair-apply`, for Dec 5).
+  - Week 9's injection pass, as planned, with planted lines that blame an innocent service or say "false alarm, no action". They go in logs and span attributes only, so the prompt stays as it was in week 8.
+- **After Dec 20, as fresh decisions of his:** Klaxon committing the repair, with a designed undo; the measured injection suite; the hardening that moves.
+- **Not decided yet (his call):** to make room before Dec 4, cut Terraform, and move the demo video, the public write-up, the resume bullets, week 9's kind hardening and the Kafka signature forwarding after Dec 4. It changes his rule of 2026-11-06: everything by Dec 4.
+- **Defaults, beyond his picks** (STATUS, Week 9, for his review):
+  - (a) The repair proof plans only when every finding of invariant 1 is an event the provider sent, counted two or more times, and only after verification passed and its later money check settled. Anything else stays a written proposal.
+  - (b) One plan reverses at most 200 postings and $20,000. Above that, it makes no plan and says why.
+  - (c) `make repair-apply` also records in `processed_events` every event the ledger has booked but that table lacks, so a late copy of its webhook is not booked again (known gap 18 (a)).
+  - (d) The clock reads the money every 15 s, the alert rules' interval, and shows growth per minute since the request.
+  - (e) The statistics' bootstrap: 10,000 resamples, seed 11.
+- **The docs.** `PLAN.md`: "The plan to Dec 20", and its INFO section, which now describes the 250-point final (it named the older Assignment 10). `docs/HELD-OUT.md`. `STATUS.md`: known gap 18, Needs Aravind, and the Week 9 list. `STUDY-NOTES.md`: "The plan to Dec 20".

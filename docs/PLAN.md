@@ -1,6 +1,6 @@
 # Klaxon plan
 
-Decided 2026-10-09: full build by mid-December 2026, then keep improving it after the courses end. Moved up on 2026-11-06 (Aravind): everything by Fri Dec 4, before his finals week (Mon Dec 7), with no scope cut. The dated schedule follows the week table.
+Decided 2026-10-09: full build by mid-December 2026, then keep improving it after the courses end. Moved up on 2026-11-06 (Aravind): everything by Fri Dec 4, before his finals week (Mon Dec 7), with no scope cut. The dated schedule follows the week table. On 2026-11-26 he chose what Klaxon adds by Dec 20 ("The plan to Dec 20", below). It replaces the schedule's rows from week 9 on.
 
 ## What gets built
 
@@ -23,7 +23,8 @@ Decided 2026-10-09: full build by mid-December 2026, then keep improving it afte
    - A diagnosis "prompt contract": a fixed, validated format (hypothesis, evidence with citations to metric/log/trace IDs, confidence, proposed fix, blast radius, rollback plan).
    - Human approval gate before any write action; rollback for every action; verification of health and money invariants after the fix; a drafted postmortem.
    - A trace recorder for every step (what the model saw, proposed, what was allowed, what ran, what came back, why it stopped).
-4. **Evaluation harness:** inject each fault many times (seeds), grade diagnosis accuracy, time to diagnosis, cost, correct fix, and blocked unsafe actions. Comparisons: plain Python vs LangGraph vs multi-agent; OpenHands on a comparable task; Sonnet vs Opus as Klaxon's model; with and without runbook retrieval. Optional: HolmesGPT running Claude on the same incidents (needs an Anthropic API key, a few dollars).
+   - Since 2026-11-26: a repair proof for money booked twice (code plans it, never the model; it is proven on a copy of the ledger and writes nothing; Aravind applies it), and a damage clock in `make approve`.
+4. **Evaluation harness:** inject each fault many times (seeds), grade diagnosis accuracy, time to diagnosis, cost, correct fix, and blocked unsafe actions. Comparisons: plain Python vs LangGraph vs multi-agent; OpenHands on a comparable task; Sonnet vs Opus as Klaxon's model; with and without runbook retrieval. Optional: HolmesGPT running Claude on the same incidents (needs an Anthropic API key, a few dollars). Since 2026-11-26: held-out faults (`docs/HELD-OUT.md`), and statistics on the saved runs (agreement with his labels as kappa with intervals, pass^3 per case and loop, calibration).
 
 ## Week by week
 
@@ -67,17 +68,41 @@ Reminders: two scheduled tasks, at 9 am and 8 pm his local time, read this sched
 
 **Time budget:** Aravind 1 to 1.5 hours a day at first; from 2026-11-06, about 1.5 to 2 hours a day, weekends included (the schedule above). For each milestone he plans it, then reviews the result: he runs it, reads the key files and makes the decisions.
 
+## The plan to Dec 20 (Aravind, 2026-11-26)
+
+It replaces the schedule's rows from week 9 on. Klaxon adds a repair proof for money booked twice, held-out faults, a damage clock in `make approve`, and statistics on the saved runs (`DECISIONS.md`, 2026-11-26). STATUS's Week 9 list says what each one is and when it is done.
+
+| Dates (2026) | What | Aravind's part |
+|---|---|---|
+| By Fri Nov 27 | The held-out causes, written alone and fixed by a SHA-256 (`docs/HELD-OUT.md`) | Write them; the hash committed at his word (about an hour) |
+| Fri Nov 27 to Mon Nov 30 | The repair proof. Checkpoint Mon Nov 30: if it is not passing its tests and reviewed by then, the written proposal with the transaction ids ships, and nothing more is added | Review it on Mon |
+| Sat Nov 28 to Tue Dec 1 | The damage clock | Review it |
+| Fri Nov 27 to Wed Dec 2 | The statistics, inside week 8's error analysis | Read them |
+| Mon Nov 30 to Wed Dec 2 | Week 9's injection pass, as planned, with planted lines that blame an innocent service or say "false alarm, no action" (logs and span attributes only) | OK its live runs |
+| Thu Dec 3 to Fri Dec 4 | The README's one-screen top; his review of weeks 8 and 9 together; the push | Review them; the push at his word |
+| Sat Dec 5 | INFO's controlled failure: one gated run on fault 1. He writes his prediction first. The money check finds the books still wrong after the rollback. He reviews the repair plan and applies it with `make repair-apply`, and the money check passes. Fault 5's gated run in the same Docker session | Predict; approve; apply |
+| Sun Dec 6 to Sun Dec 13 | The held-out faults: the deploys tool's leak fixed, the agent frozen and tagged, the faults built, each run on the frozen plain loop with seeds 7, 8 and 9 | Show the file; label the runs |
+| Sun Dec 13 to Sun Dec 20 | INFO's ten-document packet, the stranger run, the 5-minute demo in his own voice, Frictional, and the GitHub posting | His writing, his voice, his stranger |
+
+If CSYE 7374's final comes before about Dec 12, the held-out faults run on Dec 6.
+
+Week 8's leftovers ride along: item 3's error analysis, with the statistics, by Wed Dec 2; its mode labels and the panel's week 7 and 8 folders; item 5's separate review (the Go code included) and the full mutation list on CI, before Thu Dec 3. Fault 5's gated run moves to Sat Dec 5.
+
+Not decided yet (his call): to make room before Dec 4, cut Terraform, and move the demo video, the public write-up, the resume bullets, week 9's admission policy and Pod Security check on kind, and the Kafka signature forwarding after Dec 4. It changes the rule of 2026-11-06: everything by Dec 4.
+
 ## Course requirements this must satisfy
 
-**INFO 7375 capstone (Assignment 10, 100 pts; public text in the course repo `assignments/assignment-10-supervised-capstone.md`):**
-- a real need, named owner, data boundary, action surface, success evidence (10)
-- plan, dependencies, permissions, budgets, stop conditions, approval gates, premortem (12)
-- bounded Python mechanism with meaningful tests (14)
-- execute or simulate only as authorized; preserve evidence; label every simulation, fixture and unverified claim (10)
-- ten-artifact packet: brief, data boundary, action-surface map, plan, gates, premortem, evidence, artifact, audit note, transfer reflection (10)
-- final human decision and handoff (4)
-- Claude as the only model; "a failure, a reviewed recovery, and an independently verified result" (Lesson 15)
-- plus FRICTIONAL.md (10), GitHub posting (10), Relative Quartile (20)
+**INFO 7375 final project, "An Agentic System You Choose"** (250 points, due Sun Dec 20, 11:59 pm ET; the course repo's `assignments/assignment-final-project.md`). Until 2026-11-26 this section described the older Assignment 10 (100 points) instead.
+- The system must show a loop with exits and a budget, tools with a permission policy enforced in code, state, a stop condition that is not "the model said it was done", and a human gate bound to what the approver saw.
+- Implementation and explanation (150):
+  - a working system that runs from a fresh clone, with tests (40);
+  - evaluation: "a held-out set, at least five deliberate failure cases, honest limits, claims no stronger than the evidence" (30);
+  - control: the gate, the data boundary, the action-surface map, ownership, and what it must never do (30);
+  - the controlled failure and the audit: predicted first, triggered, caught by an independent check, recovered with review; the audit note and its Gap Account (20);
+  - packet integrity and the decision: ten linked documents, the sign-off, the driver's seat, and ship, narrow, defer or stop (15);
+  - the demo (five minutes or less, narrated by him) and the stranger run (15).
+- Plus Frictional (25), the GitHub posting matching Canvas (25), and Relative Quartile (50).
+- Claude as the only model. Every Claude response shown is one actually received, with its date.
 
 **INFO 7375 pitch film (due Mon 2026-10-12):** see `~/Documents/03-School/info7375/submissions/final-project-film/ASSIGNMENT-CANVAS.md` (local copy of the Canvas text; not for publishing).
 
@@ -88,4 +113,4 @@ Reminders: two scheduled tasks, at 9 am and 8 pm his local time, read this sched
 
 ## After December
 
-Kubernetes hardening, more incident types, search over runbooks and past incidents, with the comparison with and without it (moved here on 2026-11-06), and the HolmesGPT comparison (moved here on 2026-11-17). The public write-up and resume numbers are due by Dec 4 now, and keep improving after.
+Kubernetes hardening, more incident types, search over runbooks and past incidents, with the comparison with and without it (moved here on 2026-11-06), and the HolmesGPT comparison (moved here on 2026-11-17). After Dec 20, each as a fresh decision of his (2026-11-26): Klaxon committing the money repair, with a designed undo (it would reopen his decision of 2026-10-19), and the measured injection suite. The public write-up and resume numbers are due by Dec 4 now, and keep improving after.
