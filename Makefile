@@ -27,7 +27,7 @@ COMPOSE := $(DOCKER) compose --file compose.yaml --project-name klaxon
 .PHONY: help venv test test-go lint ci-linux up down reset ps logs test-integration e2e mutants check demo-live demo-lost-answer demo-lost-refund \
 	traffic check-under-traffic faults fault-inject fault-clear demo-fault local-docker-only tools tool \
 	claude-command claude-check loop-prompt loop-graph investigate replay-run alerts alerts-under-traffic investigate-fault grade-run \
-	approve gate-demo rehearse-fault postmortem-facts postmortem replay-postmortem review-postmortem eval-cases eval eval-report rehearse-case \
+	approve gate-demo rehearse-fault postmortem-facts postmortem replay-postmortem review-postmortem eval-cases eval eval-report eval-stats rehearse-case \
 	judge-prompt judge replay-judge label label-pick calibrate calibration-report replay-calibration \
 	kind-up kind-down kind-ps kind-check kind-reader panel \
 	openhands-venv openhands-snapshot openhands-run openhands-task openhands-compare openhands-variant
@@ -68,7 +68,8 @@ lint: ## ruff: style and common mistakes
 		src/klaxon/labels.py src/klaxon/calibration.py tests/test_judge.py tests/test_labels.py tests/test_calibration.py \
 		src/klaxon/patient/cluster.py tests/test_cluster.py tests/test_rollback_on_kind.py tests/test_loop_choice.py \
 		src/klaxon/panel tests/test_panel.py tests/test_panel_live.py tests/test_dev_lock.py tests/test_comparison.py \
-		tests/test_go_receiver.py src/klaxon/openhands_task.py tests/test_openhands_task.py experiments/openhands
+		tests/test_go_receiver.py src/klaxon/openhands_task.py tests/test_openhands_task.py experiments/openhands \
+		src/klaxon/stats.py tests/test_stats.py src/klaxon/checks/repair.py tests/test_repair.py
 
 panel: ## the web panel on 127.0.0.1 (PORT=8090; ALSO=<folder>, such as make gate-demo's): it shows runs, changes nothing (week 7)
 	$(PY) -m klaxon.panel --port $(or $(PORT),8090) $(if $(ALSO),--also $(ALSO))
@@ -189,6 +190,9 @@ eval: ## live evaluation runs, each on a fresh stack: nobody is asked, nothing a
 
 eval-report: ## the evaluation's report, worked out offline from saved runs: make eval-report RUNS='evidence/week5/<suite folder> evidence/week4' (SHOW_JUDGE=1: the judge's verdicts on runs not labeled yet too)
 	$(PY) -m klaxon.evaluation report $$RUNS $${SHOW_JUDGE:+--show-judge}
+
+eval-stats: ## statistics on saved runs, offline: agreement with your labels (kappa, bootstrap intervals), each loop's rate (Wilson), pass^3, calibration: make eval-stats RUNS=<suite folder> (SHOW_JUDGE=1 as for eval-report)
+	$(PY) -m klaxon.stats $$RUNS $${SHOW_JUDGE:+--show-judge}
 
 rehearse-case: ## one evaluation case under traffic, with the rules and no model, saved to evidence/week8/ (his OK first): make rehearse-case CASE=false-alarm
 	$(PY) -m klaxon.evaluation rehearse "$$CASE" $${SEED:+--seed "$$SEED"}
