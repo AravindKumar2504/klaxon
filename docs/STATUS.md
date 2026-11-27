@@ -4,7 +4,7 @@ Last updated: 2026-11-27 UTC. Weeks 1 to 7 are done. Week 8 is under way, and it
 
 2026-11-25: a docs pass credits Aravind for every decision; the README's opening names the AI coding agent once (`DECISIONS.md`, 2026-11-25).
 
-2026-11-26: Aravind chose what Klaxon adds by Dec 20: a repair proof for money booked twice, held-out faults, a damage clock in `make approve`, and statistics on the saved runs (`DECISIONS.md`, 2026-11-26; `PLAN.md`, "The plan to Dec 20"; Week 9, at the end). The first step is his: the held-out causes, fixed by a SHA-256 by Fri Nov 27 (`docs/HELD-OUT.md`). Nothing is built yet.
+2026-11-26: Aravind chose what Klaxon adds by Dec 20: a repair proof for money booked twice, held-out faults, a damage clock in `make approve`, and statistics on the saved runs (`DECISIONS.md`, 2026-11-26; `PLAN.md`, "The plan to Dec 20"; Week 9, at the end). The first step is his: the held-out causes, fixed by a SHA-256 by Fri Nov 27 (`docs/HELD-OUT.md`). Since 2026-11-27, the statistics and the repair proof's core are built, offline (Week 9, at the end).
 
 The week 1 commit IDs quoted below were written before the one-time history rewrite of 2026-10-11; `docs/HISTORY.md` maps each one to its current ID.
 
@@ -939,3 +939,15 @@ Then, from Sat Dec 5 (`PLAN.md`): the controlled failure on fault 1, with fault 
 **Defaults, beyond his picks** (`DECISIONS.md`, 2026-11-26): (a) the repair proof plans only for events counted two or more times, after a passed verification and a settled check; (b) at most 200 postings and $20,000 in one plan; (c) `make repair-apply` records in `processed_events` every event the ledger has booked but that table lacks; (d) the clock reads every 15 s and shows growth per minute since the request; (e) the bootstrap: 10,000 resamples, seed 11.
 
 Live steps, each with his OK at the time and Docker on only then: the repair proof's integration test, the injection pass's runs, and the Dec 5 session.
+
+**The go-ahead (2026-11-27 UTC).** At his word ("Yes, commit and build"), the plan was committed (`90a9a7d`), and the building began with the two pieces that change nothing in the agent: the statistics and the repair proof's core. Verification calling the repair proof, and the clock, change files in `src/klaxon/agent/`, so they wait for his hash (`docs/HELD-OUT.md`).
+
+**Item 3, the statistics (built 2026-11-27, offline).** `klaxon.stats`, run by `make eval-stats`. It reads the rows `make eval-report` reads and calls nothing. Which labels were drawn at random is not saved with them; it is worked out again from week 8's pick, so it holds for week 8's labels and is only an estimate on earlier weeks'. On week 8's comparison suite (`make eval-stats RUNS=evidence/week8/2026-11-20T161208Z_suite_claude-opus-5-5_plain-langgraph-multi SHOW_JUDGE=1`):
+- Against his 24 labels on the cause, the rule agrees on 13: kappa 0.029, with a 95% bootstrap interval of -0.278 to 0.354. The judge agrees on 18 of 23 (one "no verdict" is left out): kappa -0.117, interval -0.223 to 0.000. Neither does better than chance on these labels, which were picked mostly where the graders disagree or the case is hard.
+- On the 6 labels drawn at random, both graders agree with him on all 6 (95% Wilson interval 61.0% to 100.0%). Kappa has no value there: all three said "names the cause" every time.
+- Named the cause, by settled verdict: the plain loop 24 of 24 (95% Wilson interval 86.2% to 100.0%), LangGraph 21 of 24 (69.0% to 95.7%), the multi-agent loop 21 of 24 (69.0% to 95.7%). pass^3, every seed named the cause: 8 of 8 cases, 6 of 8, and 7 of 8.
+- Brier scores: 0.063, 0.070 and 0.101. The plain loop was right on all 24 runs while stating a confidence of 0.55 to 0.85, so its stated confidence ran low.
+
+**Item 1, the repair proof's core (built 2026-11-27, offline).** `klaxon.checks.repair` plans from a money report and proves the plan on a copy, as item 1 says. On the first piece's duplicate-webhook demo (seed 7), the plan reverses the one extra posting, invariants 1 to 3 pass on the copy, and the ledger it read is unchanged. There is no plan when invariant 1 passed, for a lost event, for a posting the provider never sent (even twice), or over the caps. A plan made on books that changed since is not proven. A posting after the check's cutoff is left for the next check, as in the money check. Still to do: verification calling it, the integration test on the stack, and `make repair-apply`.
+
+Measured on 2026-11-27, offline: `make test` 3786 passed, 2 skipped, 111 deselected, 10 xfailed (34 new: 20 for the statistics, 14 for the repair proof); `make lint` clean. Each new mutant caught: 17 of 17 for the statistics and 14 of 14 for the repair proof (`python scripts/mutation_check.py <repo> <workdir> --only src/klaxon/stats.py`, then `--only src/klaxon/checks/repair.py`).
