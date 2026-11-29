@@ -755,3 +755,11 @@ def test_a_cut_result_reaches_the_fixer_and_the_reviewer_without_asking_them_for
     for seen in (model.calls[3][1][0].content, model.calls[4][1][0].content):  # the fixer's turn, the reviewer's
         assert team.ASK_FOR_LESS not in seen and team.CUT_FOR_OTHERS in seen
     assert team.for_the_other_roles("Call c1: x.\n{}") == "Call c1: x.\n{}"  # a result that was not cut: as it was
+
+
+def test_a_multi_agent_trace_marks_no_rewrite_where_a_role_takes_its_turn(tmp_path):
+    """The review's L4: before, each switch of role was marked earlier_turns_changed."""
+    script = [*A_RUN[:5], review("revise", "too sure"), diagnose("c1", confidence=0.6)]
+    _, _, _, trace = investigate(tmp_path, script)
+    assert not [step["step"] for step in steps(trace) if step["saw"].get("earlier_turns_changed")]
+    assert len(steps(trace)[-1]["saw"]["new_turns"]) == 2  # the revision: the fixer's reply, and the problems
