@@ -544,6 +544,26 @@ REVISION_LOST = "the revision could not be used ({}): the diagnosis before it, w
 UNNAMED_REVISION = "its fix is a rollback with no action named"
 NOT_ASKED = "not asked again: a retry cannot change this ({})"
 
+# What came of the review of the diagnosis a run took (week 8, item 5's review, M2): a run's result, its run.json and
+# its approval request carry it, so make approve shows a diagnosis the reviewer objected to as one.
+ACCEPTED_STATUS = "accepted"  # the reviewer accepted it
+REVISED_STATUS = "revised"  # the reviewer asked for a revision, and this is it: it was not reviewed again
+OBJECTED_STATUS = (
+    "objected"  # the reviewer asked for a revision that was not made or not taken: this is what it objected to
+)
+UNREVIEWED_STATUS = "unreviewed"  # no review: why says why
+REVIEW_STATUSES = (ACCEPTED_STATUS, REVISED_STATUS, OBJECTED_STATUS, UNREVIEWED_STATUS)
+
+
+def review_status(status: str, problems: Sequence[str] = (), why: str | None = None) -> dict:
+    """A review's status as a run's result keeps it: the reviewer's problems, cleaned and capped, and why, when any."""
+    found: dict = {"status": status}
+    if problems:
+        found["problems"] = [clean_text(problem, 500) for problem in problems]
+    if why is not None:
+        found["why"] = why
+    return found
+
 
 # The graph. What passes from node to node: the call in hand, and the edge its node chose.
 
@@ -630,6 +650,7 @@ class TeamInvestigation(Investigation):
         self.fixer_invalid = 0  # its invalid replies in a row
         self.fixer_failed = 0  # its failed calls in a row
         self.taken: tuple[Reply, Reading] | None = None  # the diagnosis that passed the checks, before any revision
+        self.review: dict | None = None  # what came of the review of the diagnosis taken (see review_status)
 
     @classmethod
     def about(cls) -> dict:
@@ -693,7 +714,8 @@ class TeamInvestigation(Investigation):
 
     def _stop(self, reason: str, detail: str, diagnosis: Diagnosis | None = None) -> RunResult:
         stopped = super()._stop(reason, detail, diagnosis)
-        return replace(stopped, steps=stopped.steps + self.role_steps)  # every role's calls
+        review = None if diagnosis is None else self.review
+        return replace(stopped, steps=stopped.steps + self.role_steps, review=review)  # every role's calls
 
     def _ask_as(self, role: str, seen: list[Message]) -> Reply:
         """Ask one role, within the time left: the plain loop's own call, with that role's system prompt."""
@@ -878,6 +900,7 @@ class TeamInvestigation(Investigation):
         if not self._role_step_left():
             why = f"{TAKEN}{added}{NOT_REVIEWED}"
             self.trace.step(system=system, messages=seen, reply=reply, proposed=reading.value, allowed=True, why=why)
+            self.review = review_status(UNREVIEWED_STATUS, why="no step or no time was left for the reviewer")
             return {"result": self._take(reading.diagnosis), "outcome": "taken"}
         why = f"{TO_REVIEW}{added}"
         self.trace.step(system=system, messages=seen, reply=reply, proposed=reading.value, allowed=True, why=why)
@@ -906,26 +929,32 @@ class TeamInvestigation(Investigation):
             self.trace.step(
                 system=system, messages=seen, error=error, why=UNREVIEWED.format(type(exc).__name__) + TAKEN
             )
+            self.review = review_status(UNREVIEWED_STATUS, why=f"the reviewer's call failed ({type(exc).__name__})")
             return {"result": self._take(diagnosis), "outcome": "taken"}
         review = read_review(reply.text)
         if review.problems:
             why = UNREVIEWED.format(f"invalid reply: {'; '.join(review.problems)}") + TAKEN
             allowed = None if review.value is None else False
             self.trace.step(system=system, messages=seen, reply=reply, proposed=review.value, allowed=allowed, why=why)
+            self.review = review_status(UNREVIEWED_STATUS, why="the reviewer's reply could not be used")
             return {"result": self._take(diagnosis), "outcome": "taken"}
         if review.review["verdict"] == "accept":
             self.trace.step(
                 system=system, messages=seen, reply=reply, proposed=review.value, allowed=True, why=ACCEPTED
             )
+            self.review = review_status(ACCEPTED_STATUS)
             return {"result": self._take(diagnosis), "outcome": "taken"}
         if not self._role_step_left():
             self.trace.step(
                 system=system, messages=seen, reply=reply, proposed=review.value, allowed=True, why=NO_REVISION
             )
+            why = "no step or no time was left for a revision"
+            self.review = review_status(OBJECTED_STATUS, review.review["problems"], why)
             return {"result": self._take(diagnosis), "outcome": "taken"}
         self.trace.step(system=system, messages=seen, reply=reply, proposed=review.value, allowed=True, why=REVISE)
         self._fixer_add(reply_fixed.text, revision_turn(review.review["problems"]))
         self.fixer_invalid = 0
+        self.review = review_status(OBJECTED_STATUS, review.review["problems"], "the revision was not taken")
         return {"outcome": "revise"}
 
     def _revision(self, turn: Turn) -> dict:
@@ -945,17 +974,21 @@ class TeamInvestigation(Investigation):
                 self.trace.step(system=system, messages=seen, error=text, why=NOT_ASKED.format(type(error).__name__))
                 return {"result": self._stop("model_error", text), "outcome": "no reply: stop"}
             self.trace.step(system=system, messages=seen, error=text, why=REVISION_LOST.format(type(error).__name__))
+            self.review |= {"why": f"the revision's call failed ({type(error).__name__})"}
             return {"result": self._take(earlier), "outcome": "taken"}
         if reading.problems:
             allowed = None if reading.value is None else False
             why = REVISION_LOST.format(f"invalid reply: {'; '.join(reading.problems)}")
             self.trace.step(system=system, messages=seen, reply=reply, proposed=reading.value, allowed=allowed, why=why)
+            self.review |= {"why": "the revision could not be used"}
             return {"result": self._take(earlier), "outcome": "taken"}
         if self._names_no_rollback_action(reading.diagnosis):  # a check the diagnosis before it passed
             why = REVISION_LOST.format(UNNAMED_REVISION)
             self.trace.step(system=system, messages=seen, reply=reply, proposed=reading.value, allowed=False, why=why)
+            self.review |= {"why": f"the revision could not be used: {UNNAMED_REVISION}"}
             return {"result": self._take(earlier), "outcome": "taken"}
         self.trace.step(system=system, messages=seen, reply=reply, proposed=reading.value, allowed=True, why=REVISED)
+        self.review = review_status(REVISED_STATUS, self.review["problems"])
         return {"result": self._take(reading.diagnosis), "outcome": "taken"}
 
 

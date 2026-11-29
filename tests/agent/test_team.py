@@ -763,3 +763,72 @@ def test_a_multi_agent_trace_marks_no_rewrite_where_a_role_takes_its_turn(tmp_pa
     _, _, _, trace = investigate(tmp_path, script)
     assert not [step["step"] for step in steps(trace) if step["saw"].get("earlier_turns_changed")]
     assert len(steps(trace)[-1]["saw"]["new_turns"]) == 2  # the revision: the fixer's reply, and the problems
+
+
+# Week 8, item 5's separate review, M2: what came of the review leaves the trace, in the run's result
+
+
+PROBLEM = "c1 shows health, not the deploy."
+CASES = {  # each way a diagnosis is taken, and the review it carries
+    "accepted": ([*A_RUN], (), {"status": "accepted"}),
+    "revised": (
+        [*A_RUN[:5], review("revise", PROBLEM), diagnose("c1", confidence=0.6)],
+        (),
+        {"status": "revised", "problems": [PROBLEM]},
+    ),
+    "a revision that cannot be used": (
+        [*A_RUN[:5], review("revise", PROBLEM), "not json"],
+        (),
+        {"status": "objected", "problems": [PROBLEM], "why": "the revision could not be used"},
+    ),
+    "a revision whose call failed": (
+        [*A_RUN[:5], review("revise", PROBLEM), ModelTimeout("slow")],
+        (),
+        {"status": "objected", "problems": [PROBLEM], "why": "the revision's call failed (ModelTimeout)"},
+    ),
+    "a revision whose rollback names no action": (
+        [triage(), tool(), report("c1"), named("c1"), review("revise", PROBLEM), diagnose("c1")],
+        (ROLLBACK,),
+        {
+            "status": "objected",
+            "problems": [PROBLEM],
+            "why": f"the revision could not be used: {team.UNNAMED_REVISION}",
+        },
+    ),
+    "no step left for a revision": (
+        [triage(), tool(), report("c1"), "not json", diagnose("c1"), review("revise", PROBLEM)],
+        (),
+        {"status": "objected", "problems": [PROBLEM], "why": "no step or no time was left for a revision"},
+    ),
+    "a review that cannot be used": (
+        [*A_RUN[:5], "not json"],
+        (),
+        {"status": "unreviewed", "why": "the reviewer's reply could not be used"},
+    ),
+    "a review whose call failed": (
+        [*A_RUN[:5], ModelTimeout("slow")],
+        (),
+        {"status": "unreviewed", "why": "the reviewer's call failed (ModelTimeout)"},
+    ),
+    "no step left for the reviewer": (
+        [triage(), tool(), report("c1"), "not json", "still not", diagnose("c1")],
+        (),
+        {"status": "unreviewed", "why": "no step or no time was left for the reviewer"},
+    ),
+}
+
+
+@pytest.mark.parametrize("case", CASES)
+def test_each_way_a_diagnosis_is_taken_says_what_came_of_its_review(tmp_path, case):
+    script, actions, expected = CASES[case]
+    result, _, _, _ = investigate(tmp_path, script, actions=actions)
+    assert result.reason == "diagnosed" and result.review == expected
+    assert result.review["status"] in team.REVIEW_STATUSES
+
+
+def test_a_run_with_no_diagnosis_or_on_a_single_loop_carries_no_review(tmp_path):
+    result, _, _, _ = investigate(tmp_path, [triage(), "a", "b", "c"])
+    assert result.diagnosis is None and result.review is None
+    model = ScriptedModel([tool(), diagnose("c1")])
+    plain = loop.investigate(ALERT, model, Served().client, tmp_path / "plain.jsonl", loop.Budgets())
+    assert plain.reason == "diagnosed" and plain.review is None

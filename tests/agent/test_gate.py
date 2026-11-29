@@ -990,3 +990,60 @@ def test_the_age_logged_is_the_age_shown_even_when_the_clock_ticks_between(tmp_p
     [approved] = [json.loads(line) for line in (tmp_path / gate.LOG).read_text().splitlines()]
     assert approved["damage_shown"]["age_seconds"] == 31  # the reading, made at NOW, as shown at NOW + 31
     assert "no later reading yet: the one at the request is 31 s old" in shown
+
+
+# Week 8, item 5's separate review, M2: the request carries what came of the multi-agent loop's review
+
+
+OBJECTED = {"status": "objected", "problems": ["c2 does not show the deploy."], "why": "the revision could not be used"}
+
+
+def test_a_request_carries_its_review_sealed_and_make_approve_shows_it_under_the_diagnosis(tmp_path):
+    from klaxon.agent import actions
+
+    _, deployer = after_a_bad_deploy()
+    plan = actions.plan("rollback_deploy", {"service": LEDGER}, deployer)
+    request = gate.make_request(plan, made_up_diagnosis(), tmp_path, ALERT, Clocks().time, review=OBJECTED)
+    assert request[gate.REVIEW] == OBJECTED and request["sha256"] == gate.request_sha256(request)
+    assert gate._create_once(tmp_path / gate.REQUEST, request)
+    assert gate.read_request(tmp_path) == request
+    shown = gate.render(request, NOW)
+    assert (
+        "  its review:     OBJECTED TO: the reviewer asked for a revision that was not made or not taken; this is the"
+        " diagnosis it objected to: the revision could not be used\n"
+    ) in shown
+    assert "  a problem:      c2 does not show the deploy.\n" in shown
+    assert shown.index("rollback plan:") < shown.index("its review:")
+
+
+def test_a_request_with_no_review_reads_and_shows_as_before(tmp_path):
+    request = saved_request(tmp_path)
+    assert gate.REVIEW not in request and gate.read_request(tmp_path) == request
+    assert "its review:" not in gate.render(request, NOW)
+
+
+@pytest.mark.parametrize("review", [{"status": "fine"}, {"status": "accepted", "problems": "one"}, "accepted"])
+def test_a_review_not_in_the_shape_a_run_writes_is_refused(tmp_path, review):
+    request = saved_request(tmp_path) | {gate.REVIEW: review}
+    request["sha256"] = gate.request_sha256(request)
+    (tmp_path / gate.REQUEST).write_text(json.dumps(request))
+    with pytest.raises(gate.GateError, match="not in the shape a run writes"):
+        gate.read_request(tmp_path)
+
+
+def test_the_gate_puts_the_review_it_is_given_in_the_request_it_saves(tmp_path):
+    _, deployer = after_a_bad_deploy()
+    clocks = Clocks()
+    outcome = gate.act(
+        tmp_path,
+        made_up_diagnosis(),
+        deployer,
+        ALERT,
+        timeout=1.0,
+        clock=clocks.monotonic,
+        sleep=clocks.sleep,
+        now=clocks.time,
+        say=lambda text: None,
+        review=OBJECTED,
+    )
+    assert outcome.result == "expired" and gate.read_request(tmp_path)[gate.REVIEW] == OBJECTED

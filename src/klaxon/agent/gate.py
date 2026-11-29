@@ -69,6 +69,16 @@ WAIT_SECONDS = 600.0  # 10 minutes: no decision by then means denied
 POLL_SECONDS = 1.0
 REQUEST_ID = re.compile(r"r-[0-9a-f]{4}")
 REQUEST_KEYS = {"label", "id", "created_at", "expires_at", "run", "alert", "action", "plan", "diagnosis", "sha256"}
+# A run on the multi-agent loop adds what came of its reviewer's review (week 8, item 5's review, M2). Requests saved
+# before it, and the single loops' requests, have no such key.
+REVIEW = "review"
+REVIEW_SAID = {
+    "accepted": "accepted: the reviewer found nothing that matters wrong",
+    "revised": "revised: the reviewer asked for a revision, and this is it; it was not reviewed again",
+    "objected": "OBJECTED TO: the reviewer asked for a revision that was not made or not taken; this is the diagnosis it"
+    " objected to",
+    "unreviewed": "not reviewed",
+}
 DECISION_KEYS = {"label", "request_id", "request_sha256", "decision", "at", "how"}
 REQUEST_LABEL = "An approval request from Klaxon: a write action that runs only if a person approves it."
 DECISION_LABEL = "A decision on one approval request."
@@ -155,7 +165,7 @@ def read_request(folder: Path) -> dict:
         raise GateError("this folder holds no approval request") from None
     except (OSError, ValueError):
         raise GateError("the approval request cannot be read") from None
-    if not isinstance(value, dict) or set(value) != REQUEST_KEYS:
+    if not isinstance(value, dict) or set(value) - {REVIEW} != REQUEST_KEYS:
         raise GateError("the file is not an approval request")
     if not isinstance(value["id"], str) or not REQUEST_ID.fullmatch(value["id"]):
         raise GateError("the approval request has no valid id")
@@ -185,6 +195,14 @@ def _shaped(request: Mapping) -> bool:
         return False
     if not isinstance(evidence, list) or not all(
         isinstance(item, dict) and {"call_id", "tool", "shows"} <= set(item) for item in evidence
+    ):
+        return False
+    review = request.get(REVIEW)
+    if review is not None and not (
+        isinstance(review, dict)
+        and review.get("status") in REVIEW_SAID
+        and isinstance(review.get("problems", []), list)
+        and isinstance(review.get("why", ""), str)
     ):
         return False
     return request.get("alert") is None or isinstance(request["alert"], dict)
@@ -225,10 +243,12 @@ def make_request(
     alert: Mapping | None = None,
     now: Callable[[], float] = time.time,
     wait_seconds: float = WAIT_SECONDS,
+    review: Mapping | None = None,
 ) -> dict:
     """The request for this plan: what will change and what it undoes, worked out by code; and, apart, the
-    diagnosis in the model's own words. Cleaned (hidden characters out, the home folder as ~), and sealed with its
-    own SHA-256, which the decision must name."""
+    diagnosis in the model's own words, with what came of its review on the multi-agent loop (review; None on the
+    single loops). Cleaned (hidden characters out, the home folder as ~), and sealed with its own SHA-256, which the
+    decision must name."""
     made = now()
     found = diagnosis.as_dict()
     body = {
@@ -249,6 +269,8 @@ def make_request(
             "rollback_plan": found["rollback_plan"],
         },
     }
+    if review is not None:
+        body[REVIEW] = dict(review)
     body = clean(body)
     body["sha256"] = request_sha256(body)
     return body
@@ -370,6 +392,7 @@ def act(
     now: Callable[[], float] = time.time,
     say: Callable[[str], None] = _say,
     before_asking: Callable[[], None] | None = None,
+    review: Mapping | None = None,
 ) -> Outcome:
     """The gate, for one diagnosis: plan its action, ask, wait, and run it only if a person approved it.
     before_asking: called once a plan is made, right before its request is (week 4, item 2: the run reads the
@@ -378,7 +401,7 @@ def act(
     planned = _planned(folder, diagnosis, deployer, now, before_asking)
     if isinstance(planned, Outcome):  # no action named, or a plan refused: nobody is asked
         return planned
-    request = make_request(planned, diagnosis, folder, alert, now, timeout)
+    request = make_request(planned, diagnosis, folder, alert, now, timeout, review)
     if _create_once(folder / REQUEST, request) is None:
         raise GateError("this folder already holds an approval request: one request per run")
     try:  # from here, a run that stops (Ctrl-C, a stop signal, a failed write) closes its request: no later yes counts
@@ -607,8 +630,13 @@ def render(request: Mapping, now: float) -> str:
         f"  its fix:        {_one_line(fix['kind'], 40)} {_one_line(fix['target'], 200)}: {_one_line(fix['summary'])}",
         f"  blast radius:   {_one_line(found['blast_radius'])}",
         f"  rollback plan:  {_one_line(found['rollback_plan'])}",
-        "",
     ]
+    review = request.get(REVIEW)
+    if review is not None:  # the multi-agent loop's: what its reviewer, another model, made of this diagnosis
+        said = REVIEW_SAID[review["status"]] + (f": {_one_line(review['why'], 300)}" if review.get("why") else "")
+        lines.append(f"  its review:     {said}")
+        lines += [f"  a problem:      {_one_line(problem, 500)}" for problem in review.get("problems", [])]
+    lines.append("")
     return "\n".join(lines)
 
 
