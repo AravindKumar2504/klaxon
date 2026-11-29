@@ -24,8 +24,9 @@ the investigating, the asking and the acting. One run, live (week 3's steps, the
    6b. After an action that ran, code verifies it (klaxon.agent.verify): health, and the money right after the
        action (the damage at the action) and a minute later (the damage after it). When it passed and the later
        check still found damage, the repair proof (klaxon.checks.repair, week 9) plans from that check: the plan,
-       or why there is none, is saved in the folder (repair-plan.json) and logged. It writes nothing; applying a
-       proven plan is a person's command (make repair-apply, klaxon.money_repair).
+       or why there is none, is saved in the folder (repair-plan.json) and logged in its repair log
+       (repair-log.jsonl). It writes nothing; applying a proven plan is a person's command (make repair-apply,
+       klaxon.money_repair).
    6c. A failed verification makes Klaxon propose undoing its action, through the gate. In this system the gate
        refuses every undo (it would deploy a known-bad setting) and says that undoing it is a person's call.
    6d. The fault stays in place through all of it: the harness never clears it before Klaxon acts.
@@ -76,7 +77,7 @@ from pathlib import Path
 
 import httpx
 
-from klaxon import alerts, faults, grading, traffic
+from klaxon import alerts, faults, grading, money_repair, traffic
 from klaxon.agent import catalog, gate, loop, verify
 from klaxon.agent.claude_code import DEFAULT_MODEL
 from klaxon.agent.contract import Diagnosis
@@ -858,7 +859,9 @@ def repair_planner(
     folder: Path, plan: Callable[[live.LiveCheck], dict] = repair.plan_live
 ) -> Callable[[live.LiveCheck], dict]:
     """Verification's repair proof for one run (week 9, item 1): the plan made from the later money check, saved in
-    the run's folder, once, and logged in its gate log. A proof that cannot run is saved and logged as no plan."""
+    the run's folder, once, and logged in its repair log (klaxon.money_repair.log; never the gate's). A proof that
+    cannot run is saved and logged as no plan. A plan saved stays the plan verification reports, even when its log
+    line cannot be written."""
 
     def planned(later: live.LiveCheck) -> dict:
         try:
@@ -866,19 +869,14 @@ def repair_planner(
         except Exception as exc:  # the ledger out of reach, say: no plan, and the run goes on
             made = repair.not_made(later.report, f"the repair proof could not run ({type(exc).__name__})")
         repair.save(folder, made)
-        if made["id"] is None:
-            gate.log(folder, "no repair plan", why=made["refused"])
-        else:
-            gate.log(
-                folder,
-                "repair planned",
-                plan=made["id"],
-                sha256=made["sha256"],
-                count=made["count"],
-                cents=made["cents"],
-                proven=made["proven"],
-                why=made["refused"],
-            )
+        fields = {"plan": made["id"], "sha256": made["sha256"], "count": made["count"], "cents": made["cents"]}
+        try:
+            if made["id"] is None:
+                money_repair.log(folder, "no repair plan", why=made["refused"])
+            else:
+                money_repair.log(folder, "repair planned", **fields, proven=made["proven"], why=made["refused"])
+        except OSError:
+            pass  # the plan is saved: verification reports it as it is, with or without its log line
         return made
 
     return planned

@@ -4,7 +4,7 @@ scripted answer, not a person)."""
 
 import json
 
-from klaxon.agent import gate
+from klaxon import money_repair
 from klaxon.demo import repair_demo
 from tests.agent.test_gate import ScriptedTerminal
 
@@ -33,7 +33,7 @@ def test_the_demo_applies_then_undoes_the_plan_when_its_id_is_typed(tmp_path):
     assert "After the repair: the money check PASSED" in said
     assert ": 200, already_processed" in said  # the late copy, skipped
     assert "After the undo: the money check FAILED" in said
-    events = [json.loads(line)["event"] for line in (tmp_path / gate.LOG).read_text().splitlines()]
+    events = [json.loads(line)["event"] for line in (tmp_path / money_repair.REPAIR_LOG).read_text().splitlines()]
     assert events[0] == "repair apply began" and "repair applied" in events and events[-1] == "repair undone"
     assert f"Type {expected['id']} to apply it. Anything else applies nothing: " in shown.shown
 

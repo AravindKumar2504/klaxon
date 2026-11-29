@@ -262,28 +262,36 @@ def live_check(result):
     return repair.live.LiveCheck(None, None, result.provider, result.report)
 
 
-def test_on_the_stack_the_copy_is_read_as_klaxon_readonly_in_one_read_only_snapshot(monkeypatch):
+def test_on_the_stack_the_copy_is_read_in_one_read_only_snapshot_and_the_provider_after_it(monkeypatch):
     result = naive_run()
     snapshot = Snapshot(result.ledger)
     monkeypatch.setattr(repair.psycopg, "connect", snapshot)
-    plan = repair.plan_live(live_check(result))
+    read = []
+
+    def provider(as_of):
+        read.append((as_of, len(snapshot.queries)))
+        return result.provider
+
+    plan = repair.plan_live(live_check(result), provider=provider)
     assert plan["proven"] is True and plan["count"] == 1
     assert snapshot.dsn == repair.live.READONLY_DSN and "klaxon_readonly" in snapshot.dsn and snapshot.closed
-    # both of the copy's reads, and every query of the proof, in a REPEATABLE READ snapshot that writes nothing
-    assert len(snapshot.queries) >= 2
+    assert read == [(None, 1)]  # once, at the check's cutoff, after the query that takes the snapshot
+    # every read, the copy's two and every query of the proof, in a REPEATABLE READ snapshot that writes nothing
+    assert len(snapshot.queries) >= 3
     assert set(snapshot.queries) == {(repair.psycopg.IsolationLevel.REPEATABLE_READ, True)}
 
 
-def test_on_the_stack_a_ledger_elsewhere_or_no_provider_records_means_no_proof(monkeypatch):
+def test_on_the_stack_a_ledger_elsewhere_is_never_read(monkeypatch):
     result = naive_run()
     snapshot = Snapshot(result.ledger)
     monkeypatch.setattr(repair.psycopg, "connect", snapshot)
     with pytest.raises(ValueError, match="this Mac"):
-        repair.plan_live(live_check(result), readonly_dsn="postgresql://klaxon_readonly:x@db.example.com:5432/klaxon")
-    gone = repair.live.LiveCheck(None, None, None, result.report)
-    plan = repair.plan_live(gone)
-    assert plan["refused"] == "the money check kept no provider records to prove a plan against"
-    assert snapshot.dsn is None  # neither one connected
+        repair.plan_live(
+            live_check(result),
+            readonly_dsn="postgresql://klaxon_readonly:x@db.example.com:5432/klaxon",
+            provider=lambda as_of: result.provider,
+        )
+    assert snapshot.dsn is None  # it never connected
 
 
 def overcharge(times=100):

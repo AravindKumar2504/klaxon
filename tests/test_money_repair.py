@@ -41,7 +41,7 @@ def command(which, folder, result, *typed, terminal="scripted"):
 
 
 def log(folder):
-    return [json.loads(line) for line in (folder / gate.LOG).read_text().splitlines()]
+    return [json.loads(line) for line in (folder / money_repair.REPAIR_LOG).read_text().splitlines()]
 
 
 def rows(result):
@@ -106,7 +106,7 @@ def test_each_step_goes_to_the_runs_log_and_only_the_last_line_says_committed(tm
     assert [line["step"] for line in lines[1:5]] == ["found again", "processed_events", "reversed", "invariants after"]
     assert {line["committed"] for line in lines[1:5]} == {False} and lines[-1]["committed"] is True
     assert lines[0]["how"] == gate.TYPED and lines[0]["sha256"] == plan["sha256"]
-    assert lines[-1]["after"] == dict.fromkeys(repair.PROVEN_BY, True) and lines[-1]["reversals"] == 1
+    assert lines[-1]["after"] == dict.fromkeys(repair.PROVEN_BY, True) and len(lines[-1]["postings"]) == 1
     assert all(line["at"] == gate.utc(NOW) for line in lines)
 
 
@@ -168,7 +168,8 @@ def test_a_plan_changed_refused_or_not_proven_is_never_applied(tmp_path, capsys,
 def test_a_folder_with_no_plan_is_refused_and_gets_no_log(tmp_path, capsys):
     result = duplicate_webhook.run("naive", seed=7)
     assert command(money_repair.apply, tmp_path, result, "p-0000")[0] == 2
-    assert "this folder holds no repair plan" in capsys.readouterr().err and not (tmp_path / gate.LOG).exists()
+    assert "this folder holds no repair plan" in capsys.readouterr().err
+    assert not (tmp_path / money_repair.REPAIR_LOG).exists() and not (tmp_path / gate.LOG).exists()
 
 
 def test_books_that_changed_since_the_plan_are_refused_and_nothing_is_written(tmp_path, capsys):
@@ -314,22 +315,124 @@ def test_a_ledger_elsewhere_is_never_written(monkeypatch):
     assert "ledger_writer" in money_repair.WRITER_DSN and "hostaddr=127.0.0.1" in money_repair.WRITER_DSN
 
 
-def test_on_postgresql_the_sql_keeps_its_placeholders_and_fills_source(monkeypatch):
+def test_on_postgresql_the_sql_keeps_its_placeholders_fills_source_and_fetches_only_what_returns_rows():
+    """As psycopg 3 does, the made-up cursor refuses to fetch from a statement that returns no rows (an INSERT
+    without RETURNING): the review's finding, which the first version's fake hid."""
+    from klaxon.patient.ledger import Line
+
     asked = []
+
+    class Cursor:
+        def __init__(self, query):
+            self.description = [("id",)] if "RETURNING" in query or query.startswith("SELECT") else None
+
+        def fetchall(self):
+            if self.description is None:
+                raise money_repair.psycopg.ProgrammingError("the last operation didn't produce records")
+            return [(41,)]
 
     class Conn:
         def execute(self, query, params):
             asked.append((query, params))
-            return type("Rows", (), {"fetchall": lambda self: [(41,)]})()
+            return Cursor(query)
 
     books = money_repair.Books(Conn(), postgres=True)
     assert books.post("evt_1", "pay_1", "d", "make repair-apply p-ab12", 7) == 41
     query, params = asked[-1]
     assert "%s" in query and "?" not in query and "source" in query and params[-2:] == ("make repair-apply p-ab12", 7)
+    books.add_lines(41, [Line("provider_clearing", "credit", 100), Line("sales", "debit", 100)])  # nothing fetched
+    assert [q for q, _ in asked[-2:]] == [
+        "INSERT INTO entries (transaction_id, account, side, amount_cents) VALUES (%s, %s, %s, %s)"
+    ] * 2
     books.mark_processed()
     query, params = asked[-1]
     assert query.startswith("INSERT INTO processed_events (event_id) SELECT DISTINCT t.event_id FROM transactions")
     assert query.endswith("ON CONFLICT (event_id) DO NOTHING RETURNING event_id") and params == ()
+
+
+def test_on_postgresql_the_writer_connects_at_repeatable_read(monkeypatch):
+    class Conn:
+        isolation_level = None
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    made = []
+    monkeypatch.setattr(money_repair.psycopg, "connect", lambda *a, **k: made.append(k) or Conn())
+    with money_repair.connect_writer() as books:
+        assert books.postgres and books.conn.isolation_level == money_repair.psycopg.IsolationLevel.REPEATABLE_READ
+    assert made == [{"autocommit": True, "connect_timeout": 5}]
+
+
+def test_the_providers_records_are_read_after_the_books_snapshot_inside_the_transaction(tmp_path, monkeypatch):
+    """The review's finding: read before the books, a payment made meanwhile looked like a posting the provider never
+    sent. Now the books' snapshot is taken first, inside the transaction, and the records read after it."""
+    result, plan = planned(tmp_path)
+    order = []
+    real = money_repair.Books.snapshot
+    monkeypatch.setattr(money_repair.Books, "snapshot", lambda self: order.append("snapshot") or real(self))
+
+    def records(cutoff):
+        order.append(("provider", result.ledger.conn.in_transaction))
+        return result.provider
+
+    terminal = ScriptedTerminal(plan["id"])
+    assert money_repair.apply(tmp_path, lambda: terminal, lambda: books(result), records, lambda: NOW) == 0
+    assert order == ["snapshot", ("provider", True)]
+
+
+def test_an_undo_with_reversals_the_plan_never_made_is_refused(tmp_path, capsys):
+    """The review's finding: a record listing one more pair (a newer event's posting, reversed by someone else) made
+    the undo post it again. Now the record must list exactly the plan's reversals."""
+    from tests.test_repair import AtCutoff, again
+
+    result = duplicate_webhook.run("naive", seed=7)
+    cutoff = max(e.created for e in result.provider.events)
+    result.provider.clock.advance(5)
+    result.provider.create_payment("cus_new", 4_200)
+    newer = result.provider.events[-1]
+    again(result, newer.id)
+    again(result, newer.id)  # a newer event booked twice, after the cutoff
+    records = AtCutoff(result.provider, cutoff)
+    plan = repair.make_plan(check_money(records, result.ledger.conn, cutoff=cutoff), result.ledger.conn, records)
+    repair.save(tmp_path, plan)
+    terminal = ScriptedTerminal(plan["id"])
+    assert money_repair.apply(tmp_path, lambda: terminal, lambda: books(result), lambda c: records, lambda: NOW) == 0
+    ids = [
+        r[0]
+        for r in result.ledger.conn.execute("SELECT id FROM transactions WHERE event_id = ? ORDER BY id", (newer.id,))
+    ]
+    later = result.ledger.reverse(ids[1], reason="a later repair", posted_at=0)
+    record = json.loads((tmp_path / money_repair.APPLIED).read_text())
+    record["reversed"].append({"reverse": ids[1], "reversal": later})
+    (tmp_path / money_repair.APPLIED).write_text(json.dumps(record))
+    before = rows(result)
+    terminal = ScriptedTerminal(plan["id"])
+    assert money_repair.undo(tmp_path, lambda: terminal, lambda: books(result), lambda c: records, lambda: NOW) == 2
+    assert rows(result) == before
+    assert "does not list exactly the plan's reversals" in capsys.readouterr().err
+
+
+def test_an_undo_whose_reversal_does_not_name_the_plan_is_refused(tmp_path, capsys):
+    result, plan = planned(tmp_path)
+    command(money_repair.apply, tmp_path, result, plan["id"])
+    [pair] = json.loads((tmp_path / money_repair.APPLIED).read_text())["reversed"]
+    result.ledger.conn.execute(  # made up for the test: the ledger never edits a row, and ledger_writer cannot
+        "UPDATE transactions SET description = 'reversal by hand' WHERE id = ?", (pair["reversal"],)
+    )
+    before = rows(result)
+    assert command(money_repair.undo, tmp_path, result, plan["id"])[0] == 2
+    assert rows(result) == before and "is no longer the repair's reversal of" in capsys.readouterr().err
+
+
+def test_the_repair_log_keeps_every_posting_and_cleans_text(tmp_path):
+    pairs = [[n, n + 1_000] for n in range(150)]
+    money_repair.log(tmp_path, "repair applied", lambda: NOW, postings=pairs, why="a line\u202e with a hidden mark")
+    [line] = log(tmp_path)
+    assert line["postings"] == pairs and line["at"] == gate.utc(NOW) and "\u202e" not in line["why"]
 
 
 def test_the_command_line_runs_apply_and_undo(monkeypatch, tmp_path):
@@ -425,3 +528,19 @@ def test_the_apply_record_keeps_the_money_off_before_the_repair(tmp_path):
     command(money_repair.apply, tmp_path, result, plan["id"])
     record = json.loads((tmp_path / money_repair.APPLIED).read_text())
     assert record["money_off_before_cents"] == result.report.money_off_cents == plan["cents"]
+
+
+def test_the_undo_reads_the_providers_records_after_its_snapshot_too(tmp_path, monkeypatch):
+    result, plan = planned(tmp_path)
+    command(money_repair.apply, tmp_path, result, plan["id"])
+    order = []
+    real = money_repair.Books.snapshot
+    monkeypatch.setattr(money_repair.Books, "snapshot", lambda self: order.append("snapshot") or real(self))
+
+    def records(cutoff):
+        order.append(("provider", result.ledger.conn.in_transaction))
+        return result.provider
+
+    terminal = ScriptedTerminal(plan["id"])
+    assert money_repair.undo(tmp_path, lambda: terminal, lambda: books(result), records, lambda: NOW) == 0
+    assert order == ["snapshot", ("provider", True)]

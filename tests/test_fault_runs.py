@@ -16,7 +16,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from klaxon import alerts, fault_runs, faults, grading
+from klaxon import alerts, fault_runs, faults, grading, money_repair
 from klaxon.agent import catalog, claude_code, gate, loop, verify
 from klaxon.agent import mcp_client as mc
 from klaxon.agent.claude_code import find_claude
@@ -1969,8 +1969,9 @@ def test_the_gated_command_saves_and_logs_the_repair_plan_its_verification_made(
     saved = json.loads((folder / fault_runs.RUN_FILE).read_text())
     assert saved["verification"]["verdict"] == "passed" and len(asked) == 1  # once, from the later check
     assert saved["verification"]["repair"] == plan == json.loads((folder / repair.PLAN_FILE).read_text())
-    lines = [json.loads(line) for line in (folder / gate.LOG).read_text().splitlines()]
-    assert [line["event"] for line in lines][-2:] == ["done", "repair planned"]
+    assert json.loads((folder / gate.LOG).read_text().splitlines()[-1])["event"] == "done"  # the gate's log: the gate's
+    lines = [json.loads(line) for line in (folder / money_repair.REPAIR_LOG).read_text().splitlines()]
+    assert [line["event"] for line in lines] == ["repair planned"]
     assert {key: lines[-1][key] for key in ("plan", "sha256", "count", "cents", "proven", "why")} == {
         "plan": plan["id"],
         "sha256": plan["sha256"],
@@ -2001,7 +2002,7 @@ def test_a_repair_proof_that_cannot_run_is_saved_and_logged_as_no_plan(monkeypat
     why = "the repair proof could not run (OSError)"
     assert saved["verification"]["repair"]["refused"] == why
     assert json.loads((folder / repair.PLAN_FILE).read_text())["refused"] == why
-    last = json.loads((folder / gate.LOG).read_text().splitlines()[-1])
+    last = json.loads((folder / money_repair.REPAIR_LOG).read_text().splitlines()[-1])
     assert (last["event"], last["why"]) == ("no repair plan", why)
     assert f"Code made no repair plan: {why}." in saved["label"]
     assert saved["verification"]["said"][-1] == f"No repair plan: {why}."
@@ -2164,3 +2165,15 @@ def test_the_clock_stops_by_itself_once_the_request_is_decided(tmp_path):
         assert "damage-clock" not in [t.name for t in threading.enumerate()]
     finally:
         stop()
+
+
+def test_a_plan_saved_stays_the_plan_verification_reports_when_its_log_line_cannot_be_written(monkeypatch, tmp_path):
+    plan = proven_plan()
+
+    def full(*args, **kwargs):
+        raise OSError("no space left")
+
+    monkeypatch.setattr(fault_runs.money_repair, "log", full)
+    later = live.LiveCheck(1, None, None, MoneyReport(False, 0, 0, 0, []))
+    made = fault_runs.repair_planner(tmp_path, plan=lambda check: plan)(later)
+    assert made == plan == json.loads((tmp_path / repair.PLAN_FILE).read_text())
