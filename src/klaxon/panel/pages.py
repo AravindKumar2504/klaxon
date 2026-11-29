@@ -413,6 +413,31 @@ def _steps_of(used: object, steps: object, role_steps: object) -> str | None:
     return f"{_plain(used)} of {steps + role_steps} ({steps} for the investigator, {role_steps} for the other roles)"
 
 
+# Role steps (the multi-agent loop's, week 8) that code could not use and went on without: nothing was sent back. Their
+# decisions start so (klaxon.agent.team: NO_NOTE, UNREVIEWED, REVISION_LOST, NOT_ASKED). The panel does not import the
+# team, which needs LangGraph; a test keeps these words in step with the team's.
+NOT_USED = (
+    "triage gave no note the loop could use",
+    "the reviewer's reply could not be used",
+    "the revision could not be used",
+    "not asked again",
+)
+
+
+def _mark(step: Mapping) -> str:
+    """The word beside a step: "sent back" when code sent it back to be done again, "not used" when code went on without
+    a role's reply, nothing when it was used. A reviewer's "revise" is allowed and still sends the diagnosis back (the
+    week 8 review's finding 6: the mark followed `allowed` alone)."""
+    decision = str(step.get("decision") or "")
+    if "sent back" in decision:
+        return " sent back"
+    if step.get("allowed") is True:
+        return ""
+    if step.get("role") and decision.startswith(NOT_USED):
+        return " not used"
+    return " sent back"
+
+
 def _steps(view: Mapping) -> Html:
     stop = view.get("stop") or {}
     totals = stop.get("totals") if isinstance(stop.get("totals"), Mapping) else {}
@@ -432,7 +457,7 @@ def _steps(view: Mapping) -> Html:
                     " " if step.get("call_id") or not step.get("role") else None,
                     what,
                     el("span", f" {_plain(step.get('step_seconds'))} s", class_="p"),
-                    el("span", "" if ok else " sent back", class_="n"),
+                    el("span", _mark(step), class_="n"),
                 ),
                 el(
                     "dl",
