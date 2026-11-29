@@ -14,8 +14,9 @@ loops' own, so a run on this loop is graded and gated as any other.
 What each role sees. Triage: the alert, as the single loops see it. The investigator: the alert, triage's note, and its
 tool results, each framed as the plain loop frames it (untrusted data, in a JSON document on one line). The fixer: the
 alert, the investigator's report, and every tool result. The reviewer: the alert, the diagnosis, and the results it
-cites. Tool results stay untrusted data in every prompt, and every note one role passes to the next is written on one
-line, as JSON, under a line that says which agent wrote it.
+cites. Tool results stay untrusted data in every prompt. Triage's note, the investigator's report and the fixer's
+diagnosis each pass to the next role on one line, as JSON, under a line that says which agent wrote it; the reviewer's
+problems go back to the fixer as a list, each problem cleaned and on one line of its own.
 
 Budgets (Aravind's choice, 2026-11-17). The investigator has the run's own budgets, as a single
 loop has them: its steps (each of its model calls), the tool calls, and the time. The other roles share ROLE_STEPS more
