@@ -26,7 +26,7 @@ from klaxon.agent.tools import make_tools
 from klaxon.agent.trace import read_trace
 from klaxon.checks import live, repair
 from klaxon.checks.money import InvariantResult, MoneyReport
-from klaxon.patient.deploys import Deploy, DeployError
+from klaxon.patient.deploys import Deploy, Deployer, DeployError, DeployLog
 from klaxon.patient.provider import Event
 from klaxon.patient.stack import StackError
 from klaxon.traffic import Settings
@@ -2023,3 +2023,26 @@ def test_a_verification_saved_before_the_repair_proof_reads_as_before():
     }  # week 4's shape: no "repair" key
     assert "repair" not in fault_runs.label(record).lower().replace("repairs", "")
     assert "make repair-apply" not in fault_runs.render(record)
+
+
+def test_the_real_parts_give_verification_the_runs_repair_proof(monkeypatch, tmp_path):
+    seen = {}
+    monkeypatch.setattr(fault_runs.verify, "verify", lambda rules, **kw: seen.update(kw))
+    parts = fault_runs.klaxon_parts(tmp_path, Deployer(DeployLog(tmp_path / "deploys.jsonl")))
+    parts.verify_action(lambda: None)
+    assert seen["plan_repair"].__qualname__ == "repair_planner.<locals>.planned" and set(seen) == {"plan_repair"}
+
+
+def test_the_repair_sentence_says_a_proven_plan_an_unproven_one_and_none():
+    plan = proven_plan()
+    assert fault_runs.repair_sentence(plan) == (
+        f"Code then planned a repair of the money booked twice ({plan['id']}, 1 reversals) and proved it on a copy of"
+        " the ledger; nothing was written."
+    )
+    assert fault_runs.repair_sentence(plan | {"proven": False}) == (
+        f"Code then planned a repair of the money booked twice ({plan['id']}, 1 reversals), and it is not proven on a"
+        " copy of the ledger; nothing was written."
+    )
+    assert fault_runs.repair_sentence({"id": None, "refused": "invariant 1 passed"}) == (
+        "Code made no repair plan: invariant 1 passed."
+    )
