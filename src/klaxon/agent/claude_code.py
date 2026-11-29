@@ -423,6 +423,15 @@ def _for_the_record(events: list[dict]) -> list[dict]:
     return _home_as_tilde([_without_the_limit(e)[0] if _about_the_limit(e) else e for e in kept])
 
 
+def _stderr_kept(run: _Run) -> tuple[str, bool]:
+    """Claude Code's stderr, as an error message and a recording keep it, and whether it was left out: it is, whole,
+    when any event of the call is about a limit, since its words there could give the reset time, as the events'
+    words do (week 8, item 5's review)."""
+    if run.stderr and any(_about_the_limit(event) for event in run.events):
+        return "", True
+    return run.stderr.decode("utf-8", "replace"), False
+
+
 def _left_out(events: list[dict]) -> dict:
     """What a recording leaves out of Claude Code's events, by kind, said and not hidden: the left-out events, and
     of the events about the seat's limit, their api_error_params and their texts."""
@@ -630,7 +639,7 @@ class ClaudeCode:
             raise kind(reason)
         if run.timed_out:  # whatever it printed before: a call that passes its deadline fails
             raise ModelTimeout(f"no reply within {self.timeout_seconds:g} s; Claude Code was stopped")
-        stderr = run.stderr.decode("utf-8", "replace")
+        stderr, _ = _stderr_kept(run)
         result = next((e for e in reversed(run.events) if e.get("type") == "result"), None)
         if result is None:
             raise ModelError(
@@ -676,6 +685,7 @@ class ClaudeCode:
     def _details(self, system: str, stdin: bytes, run: _Run) -> dict:
         """How the call was made, for the recording: everything but the prompt, which is stored by part."""
         init = next((e for e in run.events if _is_init(e)), {})
+        stderr, stderr_left_out = _stderr_kept(run)
         shown = command(self.binary, self.model, f"<the system prompt, sha256 {text_sha256(system)}>")
         details = {
             "requested_model": self.model,
@@ -702,8 +712,8 @@ class ClaudeCode:
             "timed_out": run.timed_out,
             "stopped_after_its_reply": run.lingered,
             "unreadable_lines": run.unreadable_lines,
-            "left_out_of_raw": _left_out(run.events),
-            "stderr": clean_text(run.stderr.decode("utf-8", "replace")[-2000:], 2000),
+            "left_out_of_raw": _left_out(run.events) | ({"stderr": 1} if stderr_left_out else {}),
+            "stderr": clean_text(stderr[-2000:], 2000),
         }
         return _home_as_tilde(details)
 
