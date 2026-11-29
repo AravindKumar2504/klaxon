@@ -12,7 +12,6 @@ import json
 import pytest
 
 from klaxon import money_repair
-from klaxon.agent import gate
 from klaxon.checks import live, repair
 from klaxon.checks.money import check_money
 from klaxon.patient.provider import PAYMENT_SUCCEEDED, Event
@@ -48,7 +47,9 @@ def booked(pool_as):
 def planned(folder, connect, database):
     report = check_money(PROVIDER, readonly_snapshot(connect))
     plan = repair.plan_live(
-        live.LiveCheck(None, None, PROVIDER, report), readonly_dsn=local("klaxon_readonly", database)
+        live.LiveCheck(None, None, PROVIDER, report),
+        readonly_dsn=local("klaxon_readonly", database),
+        provider=lambda as_of: PROVIDER,
     )
     repair.save(folder, plan)
     return plan
@@ -104,7 +105,7 @@ def test_apply_reverses_the_extra_posting_as_ledger_writer_and_the_money_check_p
     record = json.loads((tmp_path / money_repair.APPLIED).read_text())
     assert record["reversed"] == [{"reverse": 4, "reversal": reversal}]
     assert record["processed_events_added"] == [e.id for e in SENT]
-    assert [json.loads(line)["event"] for line in (tmp_path / gate.LOG).read_text().splitlines()][
+    assert [json.loads(line)["event"] for line in (tmp_path / money_repair.REPAIR_LOG).read_text().splitlines()][
         -1
     ] == "repair applied"
 

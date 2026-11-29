@@ -10,25 +10,34 @@ a person's own terminal, never Klaxon's:
            applied is not applied again.
         2. It is shown, and the person types its id to apply it; anything else applies nothing. A process with no
            terminal (Claude's shell, for one) is refused, as by make approve.
-        3. The provider's records are read, up to the plan's cutoff.
-        4. Then one transaction, as ledger_writer, a role that may add ledger rows and never change or delete one:
-           a. the double postings are found again, at the plan's cutoff, by the code that planned them: on any
-              difference from the plan, it refuses, and nothing is written;
-           b. every event with a posting that counts but no row in processed_events gets one (the naive handler
-              keeps none), so a late copy of its webhook is not booked again (DECISIONS, 2026-11-26, default (c));
-           c. each planned posting is reversed: a new posting, every line flipped, pointing at it;
-           d. invariants 1 to 3 run again at the plan's cutoff. It commits only if all three pass.
-        5. What it wrote is saved in the folder (repair-applied.json), once.
+        3. Then one transaction, as ledger_writer, a role that may add ledger rows and never change or delete one,
+           at REPEATABLE READ: one snapshot of the books, plus what the transaction itself writes.
+           a. The snapshot is taken, and only then are the provider's records read, up to the plan's cutoff: so
+              whatever the books hold from the provider is in those records, as in the money check
+              (klaxon.checks.live), and a payment made meanwhile cannot look like a posting it never sent.
+           b. The double postings are found again, at the plan's cutoff, by the code that planned them: on any
+              difference from the plan, it refuses, and nothing is written.
+           c. Every event with a posting that counts but no row in processed_events gets one (the naive handler
+              keeps none), so a late copy of its webhook is not booked again (DECISIONS, 2026-11-26, default (c)).
+           d. Each planned posting is reversed: a new posting, every line flipped, pointing at it.
+           e. Invariants 1 to 3 run again at the plan's cutoff. It commits only if all three pass.
+        4. What it wrote is saved in the folder (repair-applied.json), once.
 
     make repair-undo RUN=<folder>
-        For an applied plan: its id typed again, then one transaction, as ledger_writer. Each posting the repair
-        reversed is posted again, as a new posting with its own lines (a reversal cannot itself be reversed). It
-        commits only if the ledger is balanced and the plan's events are counted as many times as before the
-        repair. processed_events keeps the repair's rows: those events are booked either way, and ledger_writer
-        cannot delete. Saved as repair-undone.json, once.
+        For an applied plan: its id typed again, then one transaction, the same way. The record must list exactly
+        the plan's reversals, and each must still be the repair's own (its description names the plan). Each posting
+        the repair reversed is posted again, as a new posting with its own lines (a reversal cannot itself be
+        reversed). It commits only if the books are as they were before the repair: balanced, the same double
+        postings, and the same money off. processed_events keeps the repair's rows: those events are booked either
+        way, and ledger_writer cannot delete. Saved as repair-undone.json, once.
 
-Every step goes to the run's log (gate.jsonl, klaxon.agent.gate.log), with times and never the Mac's user name. A
-step inside the transaction is logged as not committed; the last line says whether it committed.
+A webhook of a planned event booked by the ledger consumer at the same moment is either seen by the snapshot (and the
+plan no longer matches), or makes the database refuse the transaction (a serialization failure), or waits behind the
+repair's processed_events row and is then skipped. Refused, nothing is written, and the command can be run again.
+
+Every step goes to the run's repair log (repair-log.jsonl), with times and never the Mac's user name. A step inside
+the transaction is logged as not committed; the last line says whether it committed. The gate's own log is not
+written: it is the record of the approval, and the postmortem reads it.
 
 The SQL runs on the live ledger (PostgreSQL) and on the first piece's SQLite ledger, which has the same tables and
 names, so the offline tests run this code itself; the two differ only in placeholders and two columns (Books).
@@ -36,7 +45,8 @@ names, so the offline tests run this code itself; the two differ only in placeho
 Its limits, said plainly. As with make approve, any process running as Aravind can type the id, or write the files;
 that Klaxon never repairs money is a rule. A repair stopped after its commit but before its last log line leaves the
 books repaired, with no "repair applied" line and no record: a second apply then finds no double posting and refuses,
-and each reversal's description names the plan.
+and each reversal's description names the plan. The proof shown before the id is typed is the plan file's own (its
+SHA-256 covers the reversals and the cutoff, not the proof); the transaction checks the books again either way.
 
 Run: python -m klaxon.money_repair apply FOLDER     (make repair-apply RUN=FOLDER)
      python -m klaxon.money_repair undo FOLDER      (make repair-undo RUN=FOLDER)
@@ -45,9 +55,9 @@ Run: python -m klaxon.money_repair apply FOLDER     (make repair-apply RUN=FOLDE
 from __future__ import annotations
 
 import argparse
+import fcntl
 import json
 import os
-import re
 import sys
 import time
 from collections import Counter
@@ -68,9 +78,9 @@ from klaxon.patient.ledger import Line, check_lines
 from klaxon.traffic import LOCAL_HOSTS
 
 APPLIED, UNDONE = "repair-applied.json", "repair-undone.json"
+REPAIR_LOG = "repair-log.jsonl"  # the run's repair log: the plan, and every step of an apply or an undo
 APPLIED_LABEL = "A repair plan, applied by a person with make repair-apply: what it wrote."
 UNDONE_LABEL = "A repair plan's undo, by a person with make repair-undo: what it wrote."
-PLAN_ID = re.compile(r"p-[0-9a-f]{4}")
 # This Mac's view of the stack, as ledger_writer (compose.yaml). A local development password, not a secret.
 WRITER_DSN = os.environ.get(
     "KLAXON_LEDGER_WRITER_DSN",
@@ -86,6 +96,31 @@ def _n(n: int, one: str, many: str) -> str:
 
 class RepairRefused(RuntimeError):
     """A plan that cannot be applied or undone, or books that differ from it: nothing is written."""
+
+
+# The run's repair log.
+
+
+def _clean(value: object) -> object:
+    """A log field: text cleaned (hidden characters out, the home folder as ~, capped), and lists kept whole (they
+    hold at most repair.MAX_REVERSALS postings), unlike the gate's log, which caps them."""
+    if isinstance(value, str):
+        return clean_text(value, 1000)
+    if isinstance(value, Mapping):
+        return {str(key): _clean(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [_clean(item) for item in value]
+    return value if value is None or isinstance(value, bool | int | float) else clean_text(str(value), 1000)
+
+
+def log(folder: Path, event: str, now: Callable[[], float] = time.time, **fields: object) -> None:
+    """One line in the run's repair log, under an exclusive lock, with its time and never the Mac's user name."""
+    record = {"at": gate.utc(now()), "event": event} | {key: _clean(value) for key, value in fields.items()}
+    with open(Path(folder) / REPAIR_LOG, "a", encoding="utf-8") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        handle.write(json.dumps(record, ensure_ascii=False) + "\n")
+        handle.flush()
+        os.fsync(handle.fileno())
 
 
 # The plan, as the proof saved it.
@@ -162,12 +197,15 @@ class Books:
     postgres: bool
 
     def run(self, query: str, params: Sequence = ()) -> list[tuple]:
-        """One statement, every row it returns. Placeholders are %s; SQLite gets ?."""
-        return list(self.conn.execute(query if self.postgres else query.replace("%s", "?"), tuple(params)).fetchall())
+        """One statement, and the rows it returns: none for a statement that returns no rows (an INSERT without
+        RETURNING), which psycopg refuses to fetch from. Placeholders are %s; SQLite gets ?."""
+        cursor = self.conn.execute(query if self.postgres else query.replace("%s", "?"), tuple(params))
+        return [] if cursor.description is None else list(cursor.fetchall())
 
     @contextmanager
     def transaction(self) -> Iterator[None]:
-        """One database transaction: all of it, or none of it."""
+        """One database transaction: all of it, or none of it. On PostgreSQL, at the connection's isolation level
+        (connect_writer: REPEATABLE READ); SQLite's BEGIN IMMEDIATE holds its write lock from the start."""
         if self.postgres:
             with self.conn.transaction():
                 yield
@@ -179,6 +217,10 @@ class Books:
             self.conn.execute("ROLLBACK")
             raise
         self.conn.execute("COMMIT")
+
+    def snapshot(self) -> None:
+        """Take the transaction's snapshot now, with its first read (PostgreSQL takes it at the first statement)."""
+        self.run("SELECT COUNT(*) FROM transactions")
 
     def post(self, event_id: str, payment_id: str, description: str, source: str, reverses: int | None) -> int:
         if self.postgres:
@@ -220,11 +262,13 @@ class Books:
             str(event_id) for (event_id,) in self.run(query + " ON CONFLICT (event_id) DO NOTHING RETURNING event_id")
         )
 
-    def transaction_row(self, transaction_id: int) -> tuple[str, str, int | None] | None:
+    def transaction_row(self, transaction_id: int) -> tuple[str, str, int | None, str] | None:
+        """A transaction's event, payment, the posting it reverses (None: it reverses none) and its description."""
         rows = self.run(
-            "SELECT event_id, payment_id, reverses_transaction_id FROM transactions WHERE id = %s", (transaction_id,)
+            "SELECT event_id, payment_id, reverses_transaction_id, description FROM transactions WHERE id = %s",
+            (transaction_id,),
         )
-        return None if not rows else (str(rows[0][0]), str(rows[0][1]), rows[0][2])
+        return None if not rows else (str(rows[0][0]), str(rows[0][1]), rows[0][2], str(rows[0][3]))
 
     def reversal_of(self, transaction_id: int) -> int | None:
         rows = self.run("SELECT id FROM transactions WHERE reverses_transaction_id = %s", (transaction_id,))
@@ -246,9 +290,11 @@ def require_local_writer(dsn: str) -> None:
 
 @contextmanager
 def connect_writer(dsn: str = WRITER_DSN) -> Iterator[Books]:
-    """The live ledger as ledger_writer: autocommit, so each Books.transaction() is the only transaction."""
+    """The live ledger as ledger_writer: autocommit, so each Books.transaction() is the only transaction, and each
+    at REPEATABLE READ, one snapshot from its first read."""
     require_local_writer(dsn)
     with psycopg.connect(dsn, autocommit=True, connect_timeout=5) as conn:
+        conn.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ
         yield Books(conn, postgres=True)
 
 
@@ -298,6 +344,11 @@ def flip(lines: Sequence[Line]) -> list[Line]:
     return [Line(line.account, "credit" if line.side == "debit" else "debit", line.amount_cents) for line in lines]
 
 
+def reversal_description(original: int, plan_id: str) -> str:
+    """How a repair's reversal describes itself: its posting, why, and its plan (the undo checks it)."""
+    return f"reversal of #{original}: {repair.REASON} (repair plan {plan_id})"
+
+
 def reverse(books: Books, item: Mapping, plan_id: str) -> int:
     """Reverse one planned posting, after checking it is still what the plan says: a posting of its event, not a
     reversal, and not reversed. The new transaction's id."""
@@ -309,23 +360,27 @@ def reverse(books: Books, item: Mapping, plan_id: str) -> int:
         raise RepairRefused(f"#{original} is already reversed")
     lines = flip(books.lines(original))
     check_lines(item["event_id"], lines)
-    description = f"reversal of #{original}: {repair.REASON} (repair plan {plan_id})"
-    new = books.post(row[0], row[1], description, f"make repair-apply {plan_id}", original)
+    new = books.post(row[0], row[1], reversal_description(original, plan_id), f"make repair-apply {plan_id}", original)
     books.add_lines(new, lines)
     return new
 
 
-def apply_plan(plan: Mapping, books: Books, provider: ProviderRecords, step: Callable[..., None]) -> dict:
-    """Steps a to d of the module docstring, in one transaction: committed only if invariants 1 to 3 pass after the
-    reversals. What it wrote; RepairRefused (and nothing written) otherwise. step(name, **fields) logs each step."""
+def apply_plan(
+    plan: Mapping, books: Books, provider: Callable[[int | None], ProviderRecords], step: Callable[..., None]
+) -> dict:
+    """Steps a to e of the module docstring, in one transaction: committed only if invariants 1 to 3 pass after the
+    reversals. What it wrote; RepairRefused (and nothing written) otherwise. provider(cutoff) reads the provider's
+    records; step(name, **fields) logs each step."""
     with books.transaction():
-        again, off = found_again(plan, provider, books)
+        books.snapshot()  # first: whatever these books hold from the provider is then in the records read next
+        records = provider(plan["cutoff"])
+        again, off = found_again(plan, records, books)
         step("found again", matches_plan=True, count=len(again), money_off_cents=off)
         added = books.mark_processed()
-        step("processed_events", added=len(added), events=added[:50])
+        step("processed_events", added=len(added), events=added)
         reversed_ = [{"reverse": int(item["reverse"]), "reversal": reverse(books, item, plan["id"])} for item in again]
         step("reversed", postings=[[item["reverse"], item["reversal"]] for item in reversed_])
-        after = _proven(provider, books, plan["cutoff"])
+        after = _proven(records, books, plan["cutoff"])
         failed = [name for name in repair.PROVEN_BY if not after[name]["passed"]]
         step("invariants after", passed={name: found["passed"] for name, found in after.items()})
         if failed:
@@ -348,8 +403,8 @@ def apply(
         return _refused(
             folder,
             "repair apply refused",
-            "make repair-apply reads the answer from a terminal, and this"
-            " process has none. Repairs are typed by a person",
+            "make repair-apply reads the answer from a terminal, and this process has none. Repairs are typed by a"
+            " person",
             now,
         )
     try:
@@ -362,21 +417,20 @@ def apply(
     terminal.write(render(plan, folder))
     answer = terminal.ask(f"Type {plan['id']} to apply it. Anything else applies nothing: ")
     if answer.strip() != plan["id"]:
-        gate.log(folder, "repair not applied", now, plan=plan["id"], how=f"not the plan's id, {gate.TYPED}")
+        log(folder, "repair not applied", now, plan=plan["id"], how=f"not the plan's id, {gate.TYPED}")
         terminal.write("Nothing was applied.\n")
         return 1
-    gate.log(folder, "repair apply began", now, plan=plan["id"], sha256=plan["sha256"], how=gate.TYPED)
+    log(folder, "repair apply began", now, plan=plan["id"], sha256=plan["sha256"], how=gate.TYPED)
 
     def step(name: str, **fields: object) -> None:
-        gate.log(folder, "repair step", now, plan=plan["id"], step=name, committed=False, note=NOT_COMMITTED, **fields)
+        log(folder, "repair step", now, plan=plan["id"], step=name, committed=False, note=NOT_COMMITTED, **fields)
 
     try:
-        records = provider(plan["cutoff"])
         with connect() as books:
-            done = apply_plan(plan, books, records, step)
+            done = apply_plan(plan, books, provider, step)
     except RepairRefused as exc:
         return _refused(folder, "repair apply refused", f"{exc}: nothing was written", now, terminal, plan["id"])
-    except Exception as exc:  # the stack out of reach, or the database refusing a row: rolled back, nothing written
+    except Exception as exc:  # the stack out of reach, the database refusing a row or the snapshot: nothing written
         why = f"{type(exc).__name__}: {clean_text(str(exc), 300)}: nothing was written"
         return _refused(folder, "repair apply refused", why, now, terminal, plan["id"])
     record = {
@@ -387,21 +441,19 @@ def apply(
         "applied_at": gate.utc(now()),
         "how": gate.TYPED,
     } | done
-    gate.log(
+    log(
         folder,
         "repair applied",
         now,
         plan=plan["id"],
         committed=True,
-        reversals=len(done["reversed"]),
         postings=[[item["reverse"], item["reversal"]] for item in done["reversed"]],
         processed_events_added=len(done["processed_events_added"]),
         after={name: found["passed"] for name, found in done["after"].items()},
     )
     terminal.write(
         f"Applied: {_n(len(done['reversed']), 'posting', 'postings')} reversed, {format_cents(plan['cents'])}, in one"
-        " transaction."
-        " Invariants 1 to 3 passed after it.\n"
+        " transaction. Invariants 1 to 3 passed after it.\n"
     )
     if _keep(folder, APPLIED, record, now, terminal, plan["id"]):
         terminal.write(f"Saved in {APPLIED}. To undo it: make repair-undo RUN={clean_text(str(folder))}\n")
@@ -412,12 +464,12 @@ def _keep(
     folder: Path, name: str, value: Mapping, now: Callable[[], float], terminal: gate.Terminal, plan_id: str
 ) -> bool:
     """Save what a committed repair wrote. The books are written either way: a record that cannot be saved is said,
-    and logged, never raised (the log's last line names every posting)."""
+    and logged, never raised (the log's last lines name every posting)."""
     try:
         _save_once(folder, name, value)
     except OSError as exc:
         why = f"{name} could not be saved ({type(exc).__name__}); the transaction is committed"
-        gate.log(folder, "repair record not saved", now, plan=plan_id, why=why)
+        log(folder, "repair record not saved", now, plan=plan_id, why=why)
         terminal.write(f"Warning: {why}. The log's last lines name every posting.\n")
         return False
     return True
@@ -437,7 +489,7 @@ def _refused(
         terminal.write(text + "\n")
     print(text, file=sys.stderr)
     if (Path(folder) / repair.PLAN_FILE).is_file():
-        gate.log(folder, event, now, plan=plan_id, why=why, committed=False)
+        log(folder, event, now, plan=plan_id, why=why, committed=False)
     return 2
 
 
@@ -454,9 +506,8 @@ def render(plan: Mapping, folder: Path) -> str:
         " written yet.",
         f"Run: {_one_line(Path(folder).name, 200)}",
         f"It was made from the money check of {when}, and its SHA-256 is {plan['sha256']}.",
-        f"It reverses {_n(plan['count'], 'posting', 'postings')}, {format_cents(plan['cents'])}: each event the provider"
-        " sent once keeps"
-        " its first posting.",
+        f"It reverses {_n(plan['count'], 'posting', 'postings')}, {format_cents(plan['cents'])}: each event the"
+        " provider sent once keeps its first posting.",
     ]
     for item in plan["reversals"]:
         lines.append(
@@ -468,7 +519,7 @@ def render(plan: Mapping, folder: Path) -> str:
         f"{name} {'passed' if after.get(name, {}).get('passed') else 'FAILED'}" for name in repair.PROVEN_BY
     )
     lines += [
-        f"On the copy, after the reversals: {proof}.",
+        f"On the copy, after the reversals, as the plan file says: {proof}.",
         "",
         "Applying it is one transaction, as ledger_writer (it adds rows, and never changes or deletes one):",
         "  1. the double postings are found again at the same cutoff; on any difference from this plan, nothing is"
@@ -487,17 +538,30 @@ def render(plan: Mapping, folder: Path) -> str:
 
 
 def undo_plan(
-    plan: Mapping, applied: Mapping, books: Books, provider: ProviderRecords, step: Callable[..., None]
+    plan: Mapping,
+    applied: Mapping,
+    books: Books,
+    provider: Callable[[int | None], ProviderRecords],
+    step: Callable[..., None],
 ) -> dict:
     """The undo's transaction: each posting the repair reversed, posted again as a new posting with its own lines.
     Committed only if the books are as they were before the repair: balanced, the plan's events counted as many
     times, and the money off what it was."""
+    events = {int(item["reverse"]): item["event_id"] for item in plan["reversals"]}
     with books.transaction():
+        books.snapshot()  # first, as in apply_plan
+        records = provider(plan["cutoff"])
         posted = []
         for pair in applied["reversed"]:
             original, reversal = int(pair["reverse"]), int(pair["reversal"])
-            row = books.transaction_row(original)
-            if row is None or books.reversal_of(original) != reversal:
+            row, undone = books.transaction_row(original), books.transaction_row(reversal)
+            if (
+                row is None
+                or undone is None
+                or row[0] != events.get(original)
+                or undone[2] != original
+                or undone[3] != reversal_description(original, plan["id"])
+            ):
                 raise RepairRefused(f"#{reversal} is no longer the repair's reversal of #{original}")
             lines = books.lines(original)
             check_lines(row[0], lines)
@@ -506,7 +570,7 @@ def undo_plan(
             books.add_lines(new, lines)
             posted.append({"reverse": original, "reversal": reversal, "posted_again": new})
         step("posted again", postings=[[item["reverse"], item["posted_again"]] for item in posted])
-        report = check_money(provider, books.conn, cutoff=plan["cutoff"])
+        report = check_money(records, books.conn, cutoff=plan["cutoff"])
         balanced = report.invariant("ledger_balanced").passed
         try:
             counted = Counter((item["event_id"], item["keep"]) for item in repair.reversals_from(report))
@@ -519,6 +583,22 @@ def undo_plan(
         if not balanced or counted != before or not same_off:
             raise RepairRefused("after posting them again, the books are not as they were before the repair")
     return {"posted_again": posted}
+
+
+def _applied_record(folder: Path, plan: Mapping) -> dict:
+    """The apply's record, checked against the plan: it names the plan, and lists exactly its reversals."""
+    applied = _read_record(folder, APPLIED)
+    if applied is None:
+        raise RepairRefused("nothing was applied from this folder, so there is nothing to undo")
+    if applied.get("plan") != plan["id"] or applied.get("plan_sha256") != plan["sha256"]:
+        raise RepairRefused(f"{APPLIED} names another plan")
+    pairs = applied.get("reversed")
+    if not isinstance(pairs, list) or not pairs or not all(isinstance(pair, dict) for pair in pairs):
+        raise RepairRefused(f"{APPLIED} lists no reversal")
+    listed = sorted(pair.get("reverse") for pair in pairs if isinstance(pair.get("reverse"), int))
+    if len(listed) != len(pairs) or listed != sorted(int(item["reverse"]) for item in plan["reversals"]):
+        raise RepairRefused(f"{APPLIED} does not list exactly the plan's reversals")
+    return applied
 
 
 def undo(
@@ -535,32 +615,26 @@ def undo(
         return _refused(
             folder,
             "repair undo refused",
-            "make repair-undo reads the answer from a terminal, and this"
-            " process has none. Repairs are typed by a person",
+            "make repair-undo reads the answer from a terminal, and this process has none. Repairs are typed by a"
+            " person",
             now,
         )
     try:
         plan = read_plan(folder)
-        applied = _read_record(folder, APPLIED)
-        if applied is None:
-            raise RepairRefused("nothing was applied from this folder, so there is nothing to undo")
-        if applied.get("plan") != plan["id"] or applied.get("plan_sha256") != plan["sha256"]:
-            raise RepairRefused(f"{APPLIED} names another plan")
-        if not isinstance(applied.get("reversed"), list) or not applied["reversed"]:
-            raise RepairRefused(f"{APPLIED} lists no reversal")
+        applied = _applied_record(folder, plan)
         if _read_record(folder, UNDONE) is not None:
             terminal.write(f"Already undone: see {UNDONE}. Nothing to do.\n")
             return 1
     except RepairRefused as exc:
         return _refused(folder, "repair undo refused", str(exc), now)
+    count = len(applied["reversed"])
     terminal.write(
         "\n".join(
             [
                 f"Undo repair plan {plan['id']}, applied at {_one_line(applied.get('applied_at'), 40)}.",
-                f"Each of its {_n(len(applied['reversed']), 'reversed posting is', 'reversed postings are')} posted"
-                " again, as a new posting with its"
-                " own lines (a reversal cannot itself be reversed). The double postings come back: the books as they"
-                " were before the repair.",
+                f"Each of its {_n(count, 'reversed posting is', 'reversed postings are')} posted again, as a new posting"
+                " with its own lines (a reversal cannot itself be reversed). The double postings come back: the books"
+                " as they were before the repair.",
                 "processed_events keeps the rows the repair added: those events are booked either way.",
                 "",
             ]
@@ -568,25 +642,24 @@ def undo(
     )
     answer = terminal.ask(f"Type {plan['id']} to undo it. Anything else changes nothing: ")
     if answer.strip() != plan["id"]:
-        gate.log(folder, "repair not undone", now, plan=plan["id"], how=f"not the plan's id, {gate.TYPED}")
+        log(folder, "repair not undone", now, plan=plan["id"], how=f"not the plan's id, {gate.TYPED}")
         terminal.write("Nothing was changed.\n")
         return 1
-    gate.log(folder, "repair undo began", now, plan=plan["id"], how=gate.TYPED)
+    log(folder, "repair undo began", now, plan=plan["id"], how=gate.TYPED)
 
     def step(name: str, **fields: object) -> None:
-        gate.log(folder, "repair step", now, plan=plan["id"], step=name, committed=False, note=NOT_COMMITTED, **fields)
+        log(folder, "repair step", now, plan=plan["id"], step=name, committed=False, note=NOT_COMMITTED, **fields)
 
     try:
-        records = provider(plan["cutoff"])
         with connect() as books:
-            done = undo_plan(plan, applied, books, records, step)
+            done = undo_plan(plan, applied, books, provider, step)
     except RepairRefused as exc:
         return _refused(folder, "repair undo refused", f"{exc}: nothing was written", now, terminal, plan["id"])
     except Exception as exc:
         why = f"{type(exc).__name__}: {clean_text(str(exc), 300)}: nothing was written"
         return _refused(folder, "repair undo refused", why, now, terminal, plan["id"])
     postings = [[item["reverse"], item["posted_again"]] for item in done["posted_again"]]
-    gate.log(folder, "repair undone", now, plan=plan["id"], committed=True, postings=postings)
+    log(folder, "repair undone", now, plan=plan["id"], committed=True, postings=postings)
     terminal.write(f"Undone: {_n(len(postings), 'posting', 'postings')} posted again, in one transaction.\n")
     record = {"label": UNDONE_LABEL, "plan": plan["id"], "undone_at": gate.utc(now()), "how": gate.TYPED} | done
     if _keep(folder, UNDONE, record, now, terminal, plan["id"]):

@@ -78,7 +78,8 @@ def entry(at_utc: str, outcome: str, why: str | None, report: MoneyReport | None
     at_utc, outcome and why are the run's own words for the same check (klaxon.agent.verify.read)."""
     found = {"at_utc": at_utc, "outcome": outcome}
     if outcome in RAN and report is not None:
-        return found | {"measures": measure(report)}
+        failed = sorted(i.name for i in report.invariants if not i.passed)
+        return found | {"measures": measure(report), "failed": failed}
     return found | {"why": None if why is None else str(why)[:MAX_WHY]}
 
 
@@ -113,9 +114,29 @@ def load(folder: Path) -> list[dict]:
             isinstance(value, dict)
             and _seconds(value.get("at_utc")) is not None
             and isinstance(value.get("outcome"), str)
+            and ("measures" not in value or _measured(value["measures"]))
         ):
             out.append(value)
     return out
+
+
+def _whole(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _measured(measures: object) -> bool:
+    """Whether a reading's measures are whole, in the shape measure() makes: a line that is not is left out."""
+    if not isinstance(measures, dict) or not _whole(measures.get("money_off_cents")):
+        return False
+    over, counted = measures.get("overcharged"), measures.get("counted_twice")
+    return (
+        isinstance(over, dict)
+        and _whole(over.get("payments"))
+        and _whole(over.get("cents"))
+        and isinstance(counted, dict)
+        and _whole(counted.get("events"))
+        and _whole(counted.get("cents"))
+    )
 
 
 def _seconds(text: object) -> float | None:
@@ -206,6 +227,9 @@ def describe(found: Mapping) -> str:
     if not isinstance(measures, Mapping):
         return f"{found.get('outcome')}: {found.get('why')}"
     over, counted = measures["overcharged"], measures["counted_twice"]
+    if not (over["payments"] or counted["events"] or measures["money_off_cents"]):  # it failed on something else
+        failed = ", ".join(str(name) for name in found.get("failed") or []) or "invariants it did not name"
+        return f"the money check failed ({failed}), but on no overcharge, no event counted twice and no money off"
     return (
         f"{_n(over['payments'], 'overcharged payment', 'overcharged payments')} ({format_cents(over['cents'])}),"
         f" {_n(counted['events'], 'event counted more than once', 'events counted more than once')}"
@@ -241,7 +265,10 @@ def _growth(first: Mapping, newest: Mapping) -> str:
 def lines(readings: Sequence[Mapping], now: float) -> list[str]:
     """What make approve shows under the request: the reading at the request, the latest and its age, and each
     measure's growth a minute since the request; or that no money damage is found, and why."""
-    head = f"The damage while it waits, read by code every {EVERY_SECONDS:g} s (the model sees none of it):"
+    head = (
+        f"The damage while it waits, read by code every {EVERY_SECONDS:g} s, plus the time each reading takes (the model"
+        " sees none of it):"
+    )
     if not readings:
         return [head, "  No reading is saved for this request."]
     first, latest = readings[0], readings[-1]

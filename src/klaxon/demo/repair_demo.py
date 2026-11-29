@@ -92,7 +92,7 @@ def main(
     code = money_repair.undo(folder, open_terminal, books, records)
     if code == 0:
         say("\n" + money(result, "After the undo"))
-    say(f"\nEvery step is in {clean_text(str(folder / gate.LOG))}.")
+    say(f"\nEvery step is in {clean_text(str(folder / money_repair.REPAIR_LOG))}.")
     return code
 
 

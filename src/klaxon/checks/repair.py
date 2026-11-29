@@ -17,9 +17,11 @@ carries a SHA-256 over them and the cutoff, so a command that applies it can che
 the books still hold exactly these double postings, and refuse otherwise.
 
 When to plan is verification's call: after an action it passed, from its later money check, once that check settled
-(week 9). The model is not called, and sees none of it. On the stack, plan_live reads the ledger again for the copy,
-through the read-only role, in one snapshot: traffic may still flow, and two reads at different moments could hold a
-line whose posting the copy lacks.
+(week 9). No model is called. On the stack, plan_live reads the ledger again for the copy, through the read-only
+role, in one snapshot (traffic may still flow, and two reads at different moments could hold a line whose posting
+the copy lacks), and only then the provider's records, as the money check reads them (klaxon.checks.live): so every
+posting in the copy has its event in those records, and one made since the check is not taken for one the provider
+never sent.
 """
 
 from __future__ import annotations
@@ -27,7 +29,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 import psycopg
@@ -170,18 +172,27 @@ def make_plan(report: MoneyReport, source: SqlConnection, provider: ProviderReco
     return plan | {"after_on_copy": after, "proven": proven}
 
 
-def plan_live(result: live.LiveCheck, readonly_dsn: str = live.READONLY_DSN) -> dict:
-    """make_plan for a money check of the live stack (klaxon.checks.live.check_live): the ledger read again for the
-    copy, as klaxon_readonly, in one snapshot, and judged against that check's own provider records and cutoff. A
-    posting made since that check, of an event up to its cutoff, leaves the plan not proven; one of a newer event is
-    left for the next check, as in the money check. Raises when the ledger cannot be read."""
-    if result.provider is None:
-        return not_made(result.report, "the money check kept no provider records to prove a plan against")
+def read_provider(as_of: int | None) -> ProviderRecords:
+    """The provider's records, as the money check reads them, with its balance as of the cutoff."""
+    return live.ProviderAPI(as_of=as_of)
+
+
+def plan_live(
+    result: live.LiveCheck,
+    readonly_dsn: str = live.READONLY_DSN,
+    provider: Callable[[int | None], ProviderRecords] = read_provider,
+) -> dict:
+    """make_plan for a money check of the live stack (klaxon.checks.live.check_live), from its report: the ledger read
+    again for the copy, as klaxon_readonly, in one snapshot, then the provider's records, read after that snapshot
+    is taken, with the balance as of the same cutoff. A posting made since that check, of an event up to its cutoff,
+    leaves the plan not proven; one of a newer event is left for the next check, as in the money check. Raises when
+    the ledger or the provider cannot be read."""
     live.require_local_sources(readonly_dsn=readonly_dsn)  # this Mac only, as the money check itself
     with psycopg.connect(readonly_dsn, connect_timeout=5) as conn:
-        conn.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ  # one snapshot for both of the copy's reads
+        conn.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ  # one snapshot for every read of the copy
         conn.read_only = True
-        return make_plan(result.report, conn, result.provider)
+        conn.execute("SELECT COUNT(*) FROM transactions").fetchone()  # the snapshot is taken here, before the provider
+        return make_plan(result.report, conn, provider(result.report.cutoff))
 
 
 def say(plan: Mapping) -> list[str]:

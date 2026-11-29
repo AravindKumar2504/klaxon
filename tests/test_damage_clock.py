@@ -202,7 +202,7 @@ def test_growing_damage_shows_the_request_the_latest_and_the_growth_a_minute():
         reading(90, twice=(24, 64_150), off=121_182),
     ]
     assert damage_clock.lines(readings, T0 + 98) == [
-        "The damage while it waits, read by code every 15 s (the model sees none of it):",
+        "The damage while it waits, read by code every 15 s, plus the time each reading takes (the model sees none of it):",
         f"  at the request  {at(0)}  0 overcharged payments ($0.00), 12 events counted more than once ($321.50);"
         " our books $891.82 ahead of the provider's balance",
         f"  latest          {at(90)}  (8 s ago)  0 overcharged payments ($0.00), 24 events counted more than once"
@@ -276,7 +276,7 @@ def test_growth_is_not_known_without_a_reading_at_the_request_or_a_later_one():
 
 def test_with_no_reading_saved_it_says_so():
     assert damage_clock.lines([], T0) == [
-        "The damage while it waits, read by code every 15 s (the model sees none of it):",
+        "The damage while it waits, read by code every 15 s, plus the time each reading takes (the model sees none of it):",
         "  No reading is saved for this request.",
     ]
 
@@ -302,3 +302,22 @@ def test_the_reading_shown_is_the_latest_with_its_age():
         "readings": 1,
     }
     assert json.dumps(stalled)  # it goes in the gate's log line as it is
+
+
+def test_a_failed_reading_with_no_damage_measured_says_it_failed_and_on_what():
+    made = report(refunds_match_provider=[{"refund_id": "rfd_1", "problem": "refunded twice"}])
+    found = damage_clock.entry(at(0), "failed", None, made)
+    assert found["failed"] == ["refunds_match_provider"]
+    assert damage_clock.describe(found) == (
+        "the money check failed (refunds_match_provider), but on no overcharge, no event counted twice and no money off"
+    )
+    assert damage_clock.lines([found], T0 + 1)[-1].startswith("  growth a minute since the request: not known yet")
+
+
+def test_a_line_whose_measures_are_not_whole_is_left_out(tmp_path):
+    damage_clock.append(tmp_path, reading(0) | {"seq": 0})
+    broken = reading(15) | {"seq": 1}
+    del broken["measures"]["counted_twice"]
+    damage_clock.append(tmp_path, broken)
+    damage_clock.append(tmp_path, reading(30) | {"seq": 2, "measures": {"money_off_cents": "12"}})
+    assert [found["seq"] for found in damage_clock.load(tmp_path)] == [0]
