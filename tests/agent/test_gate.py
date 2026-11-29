@@ -15,6 +15,7 @@ import os
 import select
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -557,6 +558,26 @@ def test_the_gate_demo_is_a_simulation_that_touches_no_real_stack_or_log(
     assert f"The made-up ledger consumer now runs LEDGER_HANDLER={handler}." in out
     assert not DeployLog().path.exists()  # the real log (here, this test's own) is never written: the demo has one
     assert len(DeployLog(tmp_path / "deploys.jsonl").records()) == (2 if result == "done" else 1)
+    from klaxon.checks import damage_clock  # week 9: the real clock, with made-up readings, from the request on
+
+    [first, *_] = damage_clock.load(tmp_path)
+    assert first["seq"] == 0 and first["made_up"] is True and first["measures"]["counted_twice"]["events"] == 3
+    if answer is not None:
+        lines = [json.loads(line) for line in (tmp_path / gate.LOG).read_text().splitlines()]
+        [approved] = [line for line in lines if line["event"] == "approved"]
+        assert approved["damage_shown"]["seq"] == 0 and approved["damage_shown"]["outcome"] == "failed"
+    assert "damage-clock" not in [thread.name for thread in threading.enumerate()]
+
+
+def test_the_gate_demos_made_up_damage_grows_about_8_events_a_minute():
+    from klaxon.demo import gate_demo
+
+    assert gate_demo.made_up_reading(1_000.0, lambda: 1_000.0)["measures"]["counted_twice"] == {
+        "events": 3,
+        "cents": 7_500,
+    }
+    later = gate_demo.made_up_reading(1_000.0, lambda: 1_090.0)["measures"]
+    assert later["counted_twice"]["events"] == 15 and later["money_off_cents"] == 15 * gate_demo.MADE_UP_CENTS
 
 
 def test_a_waiting_run_says_how_to_answer_at_once_even_into_a_pipe(tmp_path):
