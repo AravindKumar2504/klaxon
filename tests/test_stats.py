@@ -231,5 +231,5 @@ def test_the_command_prints_the_tables(capsys):
     assert stats.main([str(SUITE), "--show-judge"]) == 0
     out = capsys.readouterr().out
     assert "| rule | all labeled (24) | 24 | 13 |" in out
-    assert "| claude-opus-5-5 | evaluation, week 6 | plain | 24 | 0 | 24 of 24 | 86.2% to 100.0% | 8 of 8" in out
-    assert "- multi (evaluation, week 6): missing-deploys, not every seed named it" in out
+    assert "| claude-opus-5-5 | evaluation, version 2 | plain | 24 | 0 | 24 of 24 | 86.2% to 100.0% | 8 of 8" in out
+    assert "- multi (evaluation, version 2): missing-deploys, not every seed named it" in out

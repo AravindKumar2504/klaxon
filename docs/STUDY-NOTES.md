@@ -1257,7 +1257,7 @@ Each box is a node, one part of a run. Each arrow is a decision. Every stop rule
 **Likely questions.**
 - *Why did make ci-linux miss the first finding?* It copies the repo with tar, which keeps each file's time. A git clone does not.
 - *Why does one fix have no mutant?* Breaking it makes the reader loop for ever, so the mutation run would hang, not fail.
-- *Why does the week 7 run say "gated, week 4"?* A mode is named for the week that built it, and the gate came in week 4. The folder and the time say when the run ran.
+- *Why does the week 7 run say "gated, week 4"?* A mode is named for the week that built it, and the gate came in week 4. The folder and the time say when the run ran. (Since 2026-11-29 it says "gated": week 8, item 3 dropped the weeks from the names.)
 - *Why is week 7 not on the evaluation page?* The page's folders were chosen before week 7's run existed. The runs page shows the run, and `make eval-report RUNS=evidence/week7` reports it: 1 run, 4 model calls, $0.18.
 
 ## Week 7 in one page (2026-11-16 and 17)
@@ -1348,7 +1348,7 @@ What you chose, and what you should be able to explain about each part. The list
 - A Wilson interval: a range for a rate measured on a small sample. Even 24 of 24 has a low end well under 100%.
 - Calibration, with a Brier score: does the stated confidence match being right? With almost every run right, there is little to measure, and the report will say so.
 
-**What waits for your word.** The hash, by Fri Nov 27. The Week 9 defaults. And whether to cut Terraform and move the video, the write-up and the resume bullets after Dec 4.
+**What waits for your word.** The hash, by Fri Nov 27. The Week 9 defaults. And whether to cut Terraform and move the video, the write-up and the resume bullets after Dec 4. (Decided 2026-11-29: Terraform is cut, and the other three come after Dec 4.)
 
 ## Week 9 so far (2026-11-27)
 
@@ -1415,3 +1415,12 @@ Every step goes to the run's repair log, `repair-log.jsonl`, not the gate's log 
 7. Calls that are yours: accept items 1 and 2, or not; the defaults (j) to (s) and the review's fixes (`DECISIONS.md`, 2026-11-29). Nothing is pushed.
 
 If item 1 is not reviewed by Monday, the plan says the written proposal ships instead (the plan, with its transaction ids), and nothing more is added.
+
+## Week 8, item 3's last parts (2026-11-29)
+
+**Mode names.** A run's mode now says how it ran, not the week that built it: "gated", "diagnosis only", "gated, on kind", "evaluation, version 2". Be ready to say why only the names changed: the report groups runs by mode, so renaming a group without merging or splitting any keeps every number the same. `make eval-stats` printed the same numbers before and after.
+
+**The error analysis** (`docs/ERROR-ANALYSIS.md`). Six of week 8's 72 runs missed, none of them the plain loop's, all on the two hard cases.
+- *Why did two LangGraph runs end with no diagnosis?* Each reply is a step, and a refused reply is a step too. In both runs one reply was refused early; all 8 tool calls were used by step 9; and the diagnosis on step 10 was refused because its hypothesis was over 1,000 characters. The step budget was spent, so the run stopped. Refused replies happened in all three loops (39 in 32 runs); these were the only two that came on the last step.
+- *Why "partly" on missing-deploys?* That case withholds the two tools that read docker, so the deploy list cannot be seen. The deploy that removes the dedupe lands mid-traffic, so the logs show the dedupe catching some copies and missing others. Without the deploy's time, each run left the mechanism open: a wrong key, a partial check, or a change it could not see. Each stated a low confidence, 0.55 or 0.6.
+- *What would fix the first one?* Keeping a step for a refused diagnosis, or naming the limit in the prompt's words. Both change the agent, so neither happens before the held-out freeze; after it, it is your call.
