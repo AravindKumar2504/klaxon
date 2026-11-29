@@ -1116,3 +1116,44 @@ def test_the_module_runs_as_a_command(fake, tmp_path):
     )
     assert done.returncode == 0, done.stderr
     assert "--strict-mcp-config" in done.stdout
+
+
+# Week 8, item 5's review (finding 11): an ordinary rate limit is not the seat's usage limit.
+A_RATE_LIMIT = {
+    "error": "rate_limit",
+    "is_api_error_message": True,
+    "api_error_status": 429,
+    "api_error_type": "rate_limit_error",
+}  # made up: rate_limit_error alone, with neither usage_limit_reached nor the limit's state
+
+
+def test_an_ordinary_rate_limit_is_not_said_as_the_seats_usage_limit(fake, recording):
+    said = "API Error: 429 rate limited, retry after 3:00am"
+    codes = {key: A_RATE_LIMIT[key] for key in ("api_error_type",)}
+    fake.plan(
+        [
+            ("event", init()),
+            ("event", assistant(said) | A_RATE_LIMIT),
+            ("event", result(said, is_error=True, terminal_reason="api_error", **codes)),
+        ],
+        exit=1,
+    )
+    with pytest.raises(m.ModelError) as refused:
+        live(fake, recording).ask(SYSTEM, ASK)
+    assert str(refused.value) == f"Claude Code reported an error (success): {cc.RATE_LIMIT_SAID}"
+    failure = records(recording)[-1]
+    assert failure["raw"][1]["message"]["content"] == [{"type": "text", "text": cc.RATE_LIMIT_SAID}]
+    assert failure["raw"][2]["result"] == cc.RATE_LIMIT_SAID and "3:00am" not in recording.path.read_text()
+    assert cc.LIMIT_SAID not in recording.path.read_text()
+
+
+@pytest.mark.parametrize(
+    "event, said",
+    [
+        (A_RATE_LIMIT, "RATE_LIMIT_SAID"),
+        (A_RATE_LIMIT | {"api_error": "usage_limit_reached"}, "LIMIT_SAID"),
+        (A_RATE_LIMIT | {"api_error_params": {"rate_limit_info": {"status": "rejected"}}}, "LIMIT_SAID"),
+    ],
+)
+def test_the_seats_limit_is_said_only_when_the_event_says_so(event, said):
+    assert cc.limit_said(event) == getattr(cc, said)
