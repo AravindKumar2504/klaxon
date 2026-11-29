@@ -1424,3 +1424,28 @@ If item 1 is not reviewed by Monday, the plan says the written proposal ships in
 - *Why did two LangGraph runs end with no diagnosis?* Each reply is a step, and a refused reply is a step too. In both runs one reply was refused early; all 8 tool calls were used by step 9; and the diagnosis on step 10 was refused because its hypothesis was over 1,000 characters. The step budget was spent, so the run stopped. Refused replies happened in all three loops (39 in 32 runs); these were the only two that came on the last step.
 - *Why "partly" on missing-deploys?* That case withholds the two tools that read docker, so the deploy list cannot be seen. The deploy that removes the dedupe lands mid-traffic, so the logs show the dedupe catching some copies and missing others. Without the deploy's time, each run left the mechanism open: a wrong key, a partial check, or a change it could not see. Each stated a low confidence, 0.55 or 0.6.
 - *What would fix the first one?* Keeping a step for a refused diagnosis, or naming the limit in the prompt's words. Both change the agent, so neither happens before the held-out freeze; after it, it is your call.
+
+## Week 8 in one page (2026-11-17 to 29)
+
+**What it built.** Five items, after the plan on Tue Nov 17.
+1. *The multi-agent loop:* four roles in a LangGraph graph over the plain loop's parts. Triage says where to look, an investigator calls the read-only tools, a fixer writes the diagnosis, and a reviewer checks it and may send it back once. Code passes the work along; verification stays code.
+2. *The receiver in Go:* the same answers as the Python receiver on 36 shared cases; Compose, kind and CI run it.
+3. *The comparison:* 72 live runs (8 cases, 3 seeds, 3 loops, Opus 5.5), the judge on each, your 24 labels, the loops side by side, the statistics, mode names without weeks, the panel's week 7 and 8 folders, and the error analysis.
+4. *OpenHands on fault 1:* its own agent on a local model, for CSYE 7374 only.
+5. *The review:* a separate review of the week's code, its fixes, these notes and your review list.
+
+**What the live runs showed** (your OK each time).
+- *The pilot:* fault 1 three times on the multi-agent loop. Each named the cause by the rule. You approved one rollback, code verified it, and the money stayed wrong (36 events counted more than once), as a rollback repairs nothing.
+- *The comparison:* by settled verdict, plain 24 of 24, LangGraph 21, multi-agent 21. Every loop named the cause on all 18 fault runs; the six misses are on the false alarm and missing-deploys (`docs/ERROR-ANALYSIS.md`). 642 calls, $37.37 at API prices by Claude Code's estimate.
+- *Fault 5 with the Go receiver:* rehearsed with no model on Compose and kind; the alert fired on both. Its gated run is on Sat Dec 5.
+- *OpenHands (CSYE only):* 6 runs: 4 with no diagnosis, and 2 that miss the cause by the rule. Klaxon's 9 runs on fault 1 each named it.
+
+**What the checks found.** The separate review found nothing high. Its medium findings: the loops side by side pooled suites, `--not-run-of` skipped the run that stopped a suite, and in the multi-agent loop a failing revision could replace a passing diagnosis, and the reviewer's verdict never reached the gate. The first two are fixed; the multi-agent ones are with the week 9 chat, as they are agent code (`DECISIONS.md`, 2026-11-29).
+
+**What it does not show.** The loops on another model, on kind, or with the Go receiver in the comparison. A held-out fault (Dec 6 to 13). OpenHands on Claude, which needs a paid key. Anything about real systems.
+
+**What to be ready to explain.**
+- *Why compare loops only within one suite?* A comparison suite runs the loops in turn on the same cases, seeds, stack and night, so what changes in between, such as the seat's limits, touches each loop alike. Pooling another night's suite breaks that.
+- *Why did this chat not fix the multi-agent findings?* `docs/HELD-OUT.md` says no chat that saw the note about your held-out faults changes the agent before the freeze. The review fixes are planned, so another chat makes them.
+
+**Your review** (Dec 3 to 4, with week 9): the list is in STATUS, Needs Aravind.
