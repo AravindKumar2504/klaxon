@@ -86,7 +86,9 @@ class Trace:
         self._started = self._last = clock()
         self._seq = 0
         self._state = "new"  # then "running", then "stopped"
-        self._seen: list[str] = []  # the hashes of the turns the model saw at the last step
+        # The hashes of the turns the model saw at the last step, per role: in the multi-agent loop (week 8) each role
+        # has a conversation of its own, so a step is compared with its own role's last one; the single loops name none.
+        self._seen: dict[str | None, list[str]] = {}
         self.steps = 0
         self.tool_calls = 0
         self._model_seconds = 0.0
@@ -173,7 +175,7 @@ class Trace:
         if reply is not None and finite(reply.seconds) is None:
             raise TraceError("a reply's time is a finite number of seconds")
         hashes = [text_sha256(m.content) for m in messages]
-        body: dict = {"step": self.steps + 1, "saw": self._saw(system, messages, hashes)}
+        body: dict = {"step": self.steps + 1, "saw": self._saw(system, messages, hashes, self._seen.get(role, []))}
         if role is not None:  # whose step it is, in the multi-agent loop (week 8); the single loops name none
             body["role"] = clean_text(role, 40)
         if reply is not None:
@@ -202,7 +204,7 @@ class Trace:
         record = self._write("step", body)
         # Counted only now that the step is on disk.
         self.steps += 1
-        self._seen = hashes
+        self._seen[role] = hashes
         if reply is not None:
             self._model_seconds += reply.seconds
             for name, count in asdict(reply.usage).items():
@@ -213,10 +215,11 @@ class Trace:
             self._tool_seconds += tool_seconds
         return record
 
-    def _saw(self, system: str, messages: Sequence[Message], hashes: list[str]) -> dict:
-        """What the model saw, as hashes and sizes: the turns since the last step, and if earlier ones changed."""
+    def _saw(self, system: str, messages: Sequence[Message], hashes: list[str], seen: list[str]) -> dict:
+        """What the model saw, as hashes and sizes: the turns since the last step of the same role (seen), and if
+        earlier ones changed."""
         same = 0
-        while same < min(len(hashes), len(self._seen)) and hashes[same] == self._seen[same]:
+        while same < min(len(hashes), len(seen)) and hashes[same] == seen[same]:
             same += 1
         saw = {
             "prompt_sha256": prompt_sha256(system, messages),
@@ -228,7 +231,7 @@ class Trace:
                 for m, digest in zip(messages[same:], hashes[same:], strict=True)
             ],
         }
-        if same < len(self._seen):
+        if same < len(seen):
             saw["earlier_turns_changed"] = True  # the loop rewrote what the model had seen before
         return saw
 

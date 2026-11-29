@@ -471,3 +471,20 @@ def test_a_last_record_that_cannot_be_written_never_hides_the_runs_own_error(tmp
 def test_a_replayed_run_says_its_totals_were_spent_in_the_live_run(tmp_path):
     trace = started(tmp_path, source="replay")
     assert "as recorded in the live run" in trace.stop("diagnosed")["totals"]["note"]
+
+
+def test_each_role_is_compared_with_its_own_last_step_so_a_switch_is_not_a_rewrite(tmp_path):
+    """Week 8, item 5's review (L4): in the multi-agent loop each role has a conversation of its own. Compared with
+    whatever step came last, every switch of role was marked as a rewrite, and a real one no longer stood out."""
+    trace = started(tmp_path)
+    fixer = [Message("user", "the report")]
+    trace.step(system=SYSTEM, messages=fixer, reply=made_up_reply("diagnosis", fixer), role="fixer")
+    reviewer = [Message("user", "the diagnosis to check")]
+    trace.step(system=SYSTEM, messages=reviewer, reply=made_up_reply("revise", reviewer), role="reviewer")
+    again = [*fixer, Message("assistant", "diagnosis"), Message("user", "the reviewer's problems")]
+    trace.step(system=SYSTEM, messages=again, reply=made_up_reply("revised", again), role="fixer")
+    rewritten = [Message("user", "another report"), Message("assistant", "diagnosis")]
+    trace.step(system=SYSTEM, messages=rewritten, reply=made_up_reply("x", rewritten), role="fixer")
+    saws = [record["saw"] for record in lines(tmp_path) if record["kind"] == "step"]
+    assert [bool(saw.get("earlier_turns_changed")) for saw in saws] == [False, False, False, True]
+    assert [len(saw["new_turns"]) for saw in saws] == [1, 1, 2, 2]  # the fixer's turns since its own last step
