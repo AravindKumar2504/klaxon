@@ -13,7 +13,7 @@ import pytest
 from klaxon import alerts
 from klaxon.agent import verify
 from klaxon.agent.verify import BEFORE, NEW, SURFACED, Finding, Reading
-from klaxon.checks import live
+from klaxon.checks import live, repair
 from klaxon.checks.money import InvariantResult, MoneyReport, ProviderPayment, ProviderRefund, check_money
 from klaxon.patient.ledger import Ledger, WebhookEndpoint
 from klaxon.patient.provider import PAYMENT_SUCCEEDED, Event, FakeProvider
@@ -818,3 +818,152 @@ def test_old_damage_a_check_that_could_not_settle_did_not_show_is_said_so():
         " could not settle): damage from before the action."
     ) in found.said
     assert not [line for line in found.said if "seen later" in line]
+
+
+# The repair proof (week 9, item 1): verification asks klaxon.checks.repair for a plan, from its later check, only
+# when it passed and that check found damage.
+
+
+class Planner:
+    """A made-up repair proof: each call noted, its answer given (or its error raised)."""
+
+    def __init__(self, answer=None, error=None):
+        self.answer, self.error, self.calls = answer, error, []
+
+    def __call__(self, later):
+        self.calls.append(later)
+        if self.error is not None:
+            raise self.error
+        return self.answer
+
+
+PROVEN = {
+    "id": "p-ab12",
+    "sha256": "ab12" + "0" * 60,
+    "count": 1,
+    "cents": 2_500,
+    "refused": None,
+    "proven": True,
+    "after_on_copy": {name: {"passed": True, "summary": "made up"} for name in repair.PROVEN_BY},
+}
+
+
+def verified_with(planner, *made, readings=None):
+    clock = Clock()
+    found = verify.verify(
+        rounds_of(readings or Readings()),
+        Checks(clock, *made),
+        lambda: HEALTHY_ROWS,
+        clock.sleep,
+        clock,
+        lambda: BOUNDARY + clock.now,
+        plan_repair=planner,
+    )
+    return found
+
+
+def test_a_passed_verification_with_old_damage_asks_for_a_repair_plan_from_its_later_check():
+    old = event(1, EARLY)
+    failed = {"posted_exactly_once": [posted(old)], "matches_provider": [differs("pay_0001", 2_500), total(2_500)]}
+    planner = Planner(PROVEN)
+    found = verified_with(planner, check(BOUNDARY, Records([old]), **failed), check(LATE, Records([old]), **failed))
+    assert found.verdict == "passed" and found.repair == PROVEN
+    [later] = planner.calls  # once, with the later check itself: its report, provider records and cutoff
+    assert later.cutoff == LATE and not later.report.passed
+    assert found.said[-2:] == (
+        "A repair plan (p-ab12), proven on a copy of the ledger: reverse 1 postings ($25.00). On the copy, every event"
+        " is posted exactly once, the ledger is balanced, and it matches the provider. Nothing was written.",
+        "Applying it is a person's call.",
+    )
+    assert found.to_dict()["repair"] == PROVEN
+
+
+def test_no_plan_is_asked_for_when_the_money_is_right_or_the_verification_did_not_pass():
+    planner = Planner(PROVEN)
+    assert verified_with(planner, check(BOUNDARY), check(LATE)).repair is None  # the money is right
+    late = event(2, LATE)
+    new = verified_with(planner, check(BOUNDARY), check(LATE, Records([late]), posted_exactly_once=[posted(late)]))
+    assert new.verdict == "failed" and new.repair is None  # new damage: the cause is not removed
+    sick = verified_with(
+        planner,
+        check(BOUNDARY),
+        check(LATE, Records([event(1, EARLY)]), posted_exactly_once=[posted(event(1, EARLY))]),
+        readings=Readings(p95_seconds=[({}, 9.4)]),
+    )
+    assert sick.verdict == "failed" and sick.repair is None  # not healthy
+
+    def broken(wait, timeout_seconds):
+        raise OSError("x")
+
+    unknown = verified_with(planner, check(BOUNDARY), broken)
+    assert unknown.verdict == "could not verify" and unknown.repair is None
+    assert planner.calls == []
+    assert "repair plan" not in " ".join(new.said + sick.said + unknown.said).lower()
+
+
+def test_a_verification_with_no_repair_proof_given_says_nothing_of_one():
+    old = event(1, EARLY)
+    found, _ = verified(
+        check(BOUNDARY, Records([old]), posted_exactly_once=[posted(old)]),
+        check(LATE, Records([old]), posted_exactly_once=[posted(old)]),
+    )
+    assert found.verdict == "passed" and found.repair is None and found.to_dict()["repair"] is None
+
+
+def test_a_repair_proof_that_cannot_run_is_said_as_no_plan_and_never_raises():
+    old = event(1, EARLY)
+    failed = {"posted_exactly_once": [posted(old)]}
+    found = verified_with(
+        Planner(error=OSError("the database is out of reach")),
+        check(BOUNDARY, Records([old]), **failed),
+        check(LATE, Records([old]), **failed),
+    )
+    assert found.verdict == "passed"
+    assert found.repair["refused"] == "the repair proof could not run (OSError)" and found.repair["id"] is None
+    assert found.said[-1] == "No repair plan: the repair proof could not run (OSError)."
+
+
+def test_a_plan_that_repairs_the_ledger_only_says_what_stays_a_persons():
+    old = event(1, EARLY)
+    charged = {
+        "payment_id": "pmt_000001",
+        "provider_charges": [{"id": "ch_1"}, {"id": "ch_2"}],
+        "problem": "charged twice",
+    }
+    failed = {"posted_exactly_once": [posted(old)], "payments_match_provider": [charged]}
+    found = verified_with(
+        Planner(PROVEN), check(BOUNDARY, Records([old]), **failed), check(LATE, Records([old]), **failed)
+    )
+    assert found.said[-1] == (
+        "The plan repairs the ledger only. Still a person's to repair: 1 payment that disagrees with the provider's"
+        " charges."
+    )
+    unproven = PROVEN | {"proven": False, "after_on_copy": {"posted_exactly_once": {"passed": False}}}
+    found = verified_with(
+        Planner(unproven), check(BOUNDARY, Records([old]), **failed), check(LATE, Records([old]), **failed)
+    )
+    assert found.said[-1].startswith("A repair plan (p-ab12) to reverse 1 postings ($25.00) is NOT proven")
+
+
+def test_with_the_first_pieces_own_ledger_verification_gets_a_plan_proven_on_a_copy():
+    """The real repair proof on the real ledger code (SQLite): the naive handler booked one webhook twice before the
+    rollback; after it, both money checks still find that double posting, from before the action. Verification
+    passes, and the proof plans to reverse exactly the extra posting, proven on a copy. The ledger is not written."""
+    from klaxon.demo import duplicate_webhook
+
+    result = duplicate_webhook.run("naive", seed=7)
+    ledger, provider = result.ledger, result.provider
+    cutoff = provider.clock.now()
+
+    def checked(wait, timeout_seconds):
+        return live.LiveCheck(cutoff, None, provider, check_money(provider, ledger.conn, cutoff=cutoff))
+
+    count = ledger.conn.execute("SELECT COUNT(*) FROM transactions").fetchone()
+    found = verified_with(lambda later: repair.make_plan(later.report, ledger.conn, later.provider), checked, checked)
+    assert found.verdict == "passed" and found.money.judged[BEFORE] and not found.money.judged[NEW]
+    plan = found.repair
+    [doubled] = [i for i in result.report.invariant("posted_exactly_once").evidence if i["times_posted"] == 2]
+    assert plan["proven"] is True and [(r["keep"], r["reverse"]) for r in plan["reversals"]] == [
+        tuple(sorted(doubled["transaction_ids"]))
+    ]
+    assert ledger.conn.execute("SELECT COUNT(*) FROM transactions").fetchone() == count  # nothing written
