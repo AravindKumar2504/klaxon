@@ -664,6 +664,15 @@ class TeamInvestigation(Investigation):
     def _left(self) -> str:
         return investigator_left(self.budgets.steps - self.state.steps, self.budgets.tool_calls - self.state.tool_calls)
 
+    def _out_of_budget(self) -> RunResult | None:
+        """The plain loop's stop rules, before each of the investigator's steps: the run's time, then the investigator's
+        steps. Said as its own: the run's step count adds the other roles' calls (week 8, item 5's review)."""
+        if self._seconds_left() <= 0:
+            return self._stop("time_budget", f"all {self.budgets.seconds:g} s of the run are used")
+        if self.state.steps >= self.budgets.steps:
+            return self._stop("step_budget", f"all {self.budgets.steps} of the investigator's steps are used")
+        return None
+
     def _stop(self, reason: str, detail: str, diagnosis: Diagnosis | None = None) -> RunResult:
         stopped = super()._stop(reason, detail, diagnosis)
         return replace(stopped, steps=stopped.steps + self.role_steps)  # every role's calls
