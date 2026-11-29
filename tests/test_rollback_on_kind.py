@@ -393,7 +393,9 @@ def test_kind_parts_roll_back_through_klaxons_deployer_and_verify_the_clusters_h
 
     monkeypatch.setattr(fault_runs.cluster, "klaxons_deployer", lambda: Deployer)
     monkeypatch.setattr(
-        fault_runs.gate, "act", lambda folder, diagnosis, deployer, alert, **kw: seen.update(act=deployer)
+        fault_runs.gate,
+        "act",
+        lambda folder, diagnosis, deployer, alert, **kw: seen.update(act=deployer, review=kw.get("review")),
     )
     monkeypatch.setattr(
         fault_runs.gate, "propose_undo", lambda folder, outcome, deployer, why: seen.update(undo=deployer)
@@ -401,7 +403,8 @@ def test_kind_parts_roll_back_through_klaxons_deployer_and_verify_the_clusters_h
     monkeypatch.setattr(fault_runs.verify, "verify", lambda rules, **kw: seen.update(verify=kw))
     parts = fault_runs.kind_parts(tmp_path)
     alert = fault_runs.Alert("MoneyCheckFailed", "made up")
-    parts.act(alert, made_up_diagnosis(fix_action=ROLLBACK_API), lambda: None)
+    parts.act(alert, made_up_diagnosis(fix_action=ROLLBACK_API), lambda: None, {"status": "accepted"})
+    assert seen["review"] == {"status": "accepted"}  # week 8, item 5: the multi-agent loop's review, to the request
     parts.verify_action(lambda: None)
 
     class Failed:  # a failed verification, as far as propose_undo reads one: made up

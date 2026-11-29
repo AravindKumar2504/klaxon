@@ -30,7 +30,7 @@ from klaxon.patient.deploys import Deploy, Deployer, DeployError, DeployLog
 from klaxon.patient.provider import Event
 from klaxon.patient.stack import StackError
 from klaxon.traffic import Settings
-from tests.agent.test_gate import ScriptedTerminal
+from tests.agent.test_gate import ScriptedTerminal, made_up_diagnosis
 from tests.agent.test_loop import Served, tool
 from tests.conftest import NO_APP_COPIES, NO_CLAUDE
 from tests.fake_docker import GOOD, FakeDocker
@@ -2216,3 +2216,12 @@ def test_a_single_loops_run_saves_no_review_as_before(monkeypatch, tmp_path):
     [folder] = tmp_path.iterdir()
     saved = json.loads((folder / fault_runs.RUN_FILE).read_text())
     assert "review" not in saved["loop"] and gate.REVIEW not in gate.read_request(folder)
+
+
+def test_the_real_parts_give_the_gate_the_runs_review(monkeypatch, tmp_path):
+    seen = {}
+    monkeypatch.setattr(fault_runs.gate, "act", lambda folder, diagnosis, deployer, alert, **kw: seen.update(kw))
+    parts = fault_runs.klaxon_parts(tmp_path, Deployer(DeployLog(tmp_path / "deploys.jsonl")))
+    alert = fault_runs.Alert("MoneyCheckFailed", "made up")
+    parts.act(alert, made_up_diagnosis(), lambda: None, {"status": "objected", "problems": ["x"]})
+    assert seen["review"] == {"status": "objected", "problems": ["x"]} and callable(seen["before_asking"])
