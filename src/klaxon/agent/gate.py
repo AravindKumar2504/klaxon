@@ -643,9 +643,9 @@ def approve(
         terminal.write(f"The request expired at {request['expires_at']}: there is nothing to approve.\n")
         return 1
     terminal.write(render(request, now()))
-    readings = damage_clock.load(folder)  # week 9, item 2: saved by the run's clock while the request waits
-    terminal.write("\n".join(_clock_line(line) for line in damage_clock.lines(readings, now())) + "\n\n")
-    shown = damage_clock.shown(readings, now())
+    readings, shown_at = damage_clock.load(folder), now()  # week 9, item 2: the run's clock, while the request waits
+    terminal.write("\n".join(_clock_line(line) for line in damage_clock.lines(readings, shown_at)) + "\n\n")
+    shown = damage_clock.shown(readings, shown_at)  # logged with the decision: the reading, and its age, as shown
     answer = terminal.ask(f"Type {request['id']} to approve it. Anything else denies it: ")
     if now() >= _seconds(request["expires_at"]):
         terminal.write("It expired while you read it: nothing was approved.\n")
