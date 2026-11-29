@@ -730,3 +730,11 @@ def test_a_fixer_reply_too_long_to_use_goes_back_cut_as_in_the_plain_loop(tmp_pa
     assert result.reason == "diagnosed"
     back = model.calls[4][1][1].content  # the fixer's second call: its first reply, as it went back
     assert back == loop._as_turn(too_long) and back.endswith("...[50 more characters]")
+
+
+def test_the_investigators_step_budget_is_said_as_its_own_while_the_run_counts_every_roles_calls(tmp_path):
+    """The review's nit b: the stop said "all 2 steps of the run are used" while the run counted 3."""
+    budgets = loop.Budgets(steps=2, tool_calls=5, retries=5)
+    result, _, _, trace = investigate(tmp_path, [triage(), tool(), "not json"], budgets=budgets)
+    assert (result.reason, result.steps) == ("step_budget", 3)  # triage's call, and the investigator's two
+    assert result.detail == trace[-1]["detail"] == "all 2 of the investigator's steps are used"
