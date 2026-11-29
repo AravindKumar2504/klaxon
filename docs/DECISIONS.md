@@ -1141,3 +1141,8 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
   - The evaluation page offers week 7's and week 8's folders, checked by default like the others. Not `week8/openhands`: OpenHands ran on a local model, for CSYE 7374 only (his choice of 2026-11-17), so its runs stay out of the page's numbers. `make eval-report RUNS=evidence/week8/openhands` still reports them.
   - The error analysis is its own file, `docs/ERROR-ANALYSIS.md`, one section per evaluation, so the held-out runs can add theirs. A run "missed" when its settled verdict is not "names the cause". Where he labeled a run, his label is reported and his reasons are not guessed: they are not recorded.
 - **One mutant retargeted.** "week 5's runs and week 6's share a row of the report" broke the line that read a run's version. That line is now the call that names the mode, and the mutant breaks it the same way. Eight new mutants cover the new names and the page's folders.
+
+## 2026-11-29 (Terraform cut; three items after Dec 4)
+
+- **"Yes, move them"** (Aravind, 2026-11-29 UTC, asked "Cut Terraform and move the write-up, demo video and resume bullets after Dec 4?"). Terraform is cut: it was first in the cut order (`PLAN.md`), and neither course asks for it. The public write-up, the demo video and the resume bullets move after Dec 4, with no date set yet. Why: Dec 3 and 4 already hold the README's one-screen top, his review of weeks 8 and 9, and the push. This changes his rule of 2026-11-06 (everything by Dec 4) for these four items only.
+- **Still his call:** week 9's admission policy and Pod Security check on kind, and the Kafka signature forwarding. They were in the same proposal of 2026-11-26, but not in this question.

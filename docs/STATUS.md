@@ -503,7 +503,7 @@ Aravind's decision of 2026-10-11, built as he decided it, on the branch `week-2-
 - ~~By Fri Nov 27, about an hour: your held-out causes, fixed by a SHA-256 (`docs/HELD-OUT.md`).~~ Done: your hash was committed on 2026-11-29 UTC. Next from you on it: showing the file at the freeze.
 - Start the agent's planned changes (verification calling the repair proof, then the damage clock) in a new chat that has not seen the note that came with your hash. Paste nothing about the faults into it.
 - Read the Week 9 list at the end of this file (about 10 minutes): each item's "Done when", and the defaults. Keep them or change them; the building starts at your word.
-- Your call: cut Terraform, and move the demo video, the write-up, the resume bullets, the kind hardening and the Kafka signatures after Dec 4. It changes your rule of 2026-11-06.
+- ~~Your call: cut Terraform, and move the demo video, the write-up, the resume bullets, the kind hardening and the Kafka signatures after Dec 4.~~ Decided 2026-11-29: Terraform is cut, and the write-up, the demo video and the resume bullets move after Dec 4. Still your call: the kind hardening and the Kafka signatures.
 
 **Still from week 8:**
 - Item 2's gated run on fault 5, at your terminal, with Docker on (about 10 minutes and 7 calls on your seat): `make investigate-fault FAULT=secret-rotation`. The plan to Dec 20 puts it on Sat Dec 5, in the same Docker session as the controlled failure. When its request shows, read it and approve it with `make approve RUN=<its folder>`; then `make postmortem RUN=<its folder>`.

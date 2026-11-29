@@ -64,7 +64,7 @@ How it can go about twice as fast as weeks 4 and 5 (his choice, 2026-11-06):
 
 Reminders: two scheduled tasks, at 9 am and 8 pm his local time, read this schedule and STATUS and send him one line each: days left to Dec 7, today's targets, what waits for his call, and whether the schedule is on track. They only read.
 
-**Cut order if a week slips:** Terraform first, then the Go service, then the web panel. Keep Kubernetes (it is part of what Klaxon does: undoing a bad rollout). Not used: on 2026-11-06 Aravind chose no scope cut, and the schedule above instead.
+**Cut order if a week slips:** Terraform first, then the Go service, then the web panel. Keep Kubernetes (it is part of what Klaxon does: undoing a bad rollout). Not used: on 2026-11-06 Aravind chose no scope cut, and the schedule above instead. On 2026-11-29 he cut Terraform, the first in this order ("The plan to Dec 20").
 
 **Time budget:** Aravind 1 to 1.5 hours a day at first; from 2026-11-06, about 1.5 to 2 hours a day, weekends included (the schedule above). For each milestone he plans it, then reviews the result: he runs it, reads the key files and makes the decisions.
 
@@ -88,7 +88,7 @@ If CSYE 7374's final comes before about Dec 12, the held-out faults run on Dec 6
 
 Week 8's leftovers ride along: item 3's error analysis, with the statistics, by Wed Dec 2; its mode labels and the panel's week 7 and 8 folders; item 5's separate review (the Go code included) and the full mutation list on CI, before Thu Dec 3. Fault 5's gated run moves to Sat Dec 5.
 
-Not decided yet (his call): to make room before Dec 4, cut Terraform, and move the demo video, the public write-up, the resume bullets, week 9's admission policy and Pod Security check on kind, and the Kafka signature forwarding after Dec 4. It changes the rule of 2026-11-06: everything by Dec 4.
+Decided on 2026-11-29 (Aravind, "Yes, move them"): Terraform is cut, and the public write-up, the demo video and the resume bullets move after Dec 4, with no date set yet. That changes his rule of 2026-11-06 (everything by Dec 4) for those four. Still his call: week 9's admission policy and Pod Security check on kind, and the Kafka signature forwarding.
 
 ## Course requirements this must satisfy
 
@@ -113,4 +113,4 @@ Not decided yet (his call): to make room before Dec 4, cut Terraform, and move t
 
 ## After December
 
-Kubernetes hardening, more incident types, search over runbooks and past incidents, with the comparison with and without it (moved here on 2026-11-06), and the HolmesGPT comparison (moved here on 2026-11-17). After Dec 20, each as a fresh decision of his (2026-11-26): Klaxon committing the money repair, with a designed undo (it would reopen his decision of 2026-10-19), and the measured injection suite. The public write-up and resume numbers are due by Dec 4 now, and keep improving after.
+Kubernetes hardening, more incident types, search over runbooks and past incidents, with the comparison with and without it (moved here on 2026-11-06), and the HolmesGPT comparison (moved here on 2026-11-17). After Dec 20, each as a fresh decision of his (2026-11-26): Klaxon committing the money repair, with a designed undo (it would reopen his decision of 2026-10-19), and the measured injection suite. The public write-up and resume numbers come after Dec 4 (decided 2026-11-29), and keep improving after.
