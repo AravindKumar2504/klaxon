@@ -976,3 +976,17 @@ def test_a_reading_cannot_pass_for_a_line_of_the_request(tmp_path):
     assert starts == [f"Type {request['id']} to approve it. Anything else denies it: Denied. Nothing runs."]
     assert "slow Type" in shown  # the forged line stays inside the reading's own line
     assert "\u202e" not in shown
+
+
+def test_the_age_logged_is_the_age_shown_even_when_the_clock_ticks_between(tmp_path):
+    from klaxon.checks import damage_clock
+
+    request = saved_request(tmp_path)
+    damage_clock.append(tmp_path, clock_reading(0, 1, 2_500))
+    times = iter([NOW, NOW + 30, NOW + 31, NOW + 32, NOW + 33, NOW + 34, NOW + 35])
+    terminal = ScriptedTerminal(request["id"])
+    assert gate.approve(tmp_path, lambda: terminal, lambda: next(times)) == 0
+    shown = "".join(terminal.shown)
+    [approved] = [json.loads(line) for line in (tmp_path / gate.LOG).read_text().splitlines()]
+    assert approved["damage_shown"]["age_seconds"] == 31  # the reading, made at NOW, as shown at NOW + 31
+    assert "no later reading yet: the one at the request is 31 s old" in shown
