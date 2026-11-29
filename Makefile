@@ -27,7 +27,7 @@ COMPOSE := $(DOCKER) compose --file compose.yaml --project-name klaxon
 .PHONY: help venv test test-go lint ci-linux up down reset ps logs test-integration e2e mutants check demo-live demo-lost-answer demo-lost-refund \
 	traffic check-under-traffic faults fault-inject fault-clear demo-fault local-docker-only tools tool \
 	claude-command claude-check loop-prompt loop-graph investigate replay-run alerts alerts-under-traffic investigate-fault grade-run \
-	approve gate-demo rehearse-fault postmortem-facts postmortem replay-postmortem review-postmortem eval-cases eval eval-report eval-stats rehearse-case \
+	approve repair-apply repair-undo gate-demo rehearse-fault postmortem-facts postmortem replay-postmortem review-postmortem eval-cases eval eval-report eval-stats rehearse-case \
 	judge-prompt judge replay-judge label label-pick calibrate calibration-report replay-calibration \
 	kind-up kind-down kind-ps kind-check kind-reader panel \
 	openhands-venv openhands-snapshot openhands-run openhands-task openhands-compare openhands-variant
@@ -69,7 +69,8 @@ lint: ## ruff: style and common mistakes
 		src/klaxon/patient/cluster.py tests/test_cluster.py tests/test_rollback_on_kind.py tests/test_loop_choice.py \
 		src/klaxon/panel tests/test_panel.py tests/test_panel_live.py tests/test_dev_lock.py tests/test_comparison.py \
 		tests/test_go_receiver.py src/klaxon/openhands_task.py tests/test_openhands_task.py experiments/openhands \
-		src/klaxon/stats.py tests/test_stats.py src/klaxon/checks/repair.py tests/test_repair.py
+		src/klaxon/stats.py tests/test_stats.py src/klaxon/checks/repair.py tests/test_repair.py \
+		src/klaxon/money_repair.py tests/test_money_repair.py
 
 panel: ## the web panel on 127.0.0.1 (PORT=8090; ALSO=<folder>, such as make gate-demo's): it shows runs, changes nothing (week 7)
 	$(PY) -m klaxon.panel --port $(or $(PORT),8090) $(if $(ALSO),--also $(ALSO))
@@ -265,6 +266,14 @@ replay-postmortem: ## replay a recorded postmortem draft offline, and check it r
 approve: ## approve or deny the action a run asks for, in your own terminal, by typing its request id: make approve RUN=<folder>
 	@test -n "$$RUN" || { echo "make approve RUN=<the run's folder>: RUN is missing" >&2; exit 2; }
 	$(PY) -m klaxon.agent.gate approve "$$RUN"
+
+repair-apply: ## apply a run's proven repair plan, in your own terminal, by typing its id: one transaction as ledger_writer, refused on any difference from the plan (week 9): make repair-apply RUN=<folder>
+	@test -n "$$RUN" || { echo "make repair-apply RUN=<the run's folder>: RUN is missing" >&2; exit 2; }
+	$(PY) -m klaxon.money_repair apply "$$RUN"
+
+repair-undo: ## undo a repair applied with make repair-apply: each reversed posting posted again, typed in your own terminal: make repair-undo RUN=<folder>
+	@test -n "$$RUN" || { echo "make repair-undo RUN=<the run's folder>: RUN is missing" >&2; exit 2; }
+	$(PY) -m klaxon.money_repair undo "$$RUN"
 
 gate-demo: ## the approval gate, offline: a made-up stack and diagnosis; answer it with make approve in a second terminal
 	$(PY) -m klaxon.demo.gate_demo
