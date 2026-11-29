@@ -1441,7 +1441,15 @@ def money_checks(world, new_damage=False):
 
 
 def patch_gated(
-    monkeypatch, world, script, answer="{id}", new_damage=False, before_answer=None, after_gate=None, planner=None
+    monkeypatch,
+    world,
+    script,
+    answer="{id}",
+    new_damage=False,
+    before_answer=None,
+    after_gate=None,
+    planner=None,
+    clock=False,
 ):
     monkeypatch.setattr(fault_runs, "preflight", lambda model: Path("/made-up/claude"))
     monkeypatch.setattr(fault_runs.faults, "LocalStack", lambda: world.local)
@@ -1487,10 +1495,13 @@ def patch_gated(
                 after_gate()
             return gate.decided(folder)
 
+        clocked = {"read_money": lambda: verify.read(check, 15.0, now)}
+        if clock:  # week 9, item 2: the real damage clock, on the made-up money checks
+            clocked["read_money"], clocked["stop_clock"] = fault_runs.damage_parts(folder, check, now)
         return replace(
             parts,
             decided=decided,
-            read_money=lambda: verify.read(check, 15.0, now),
+            **clocked,
             act=lambda alert, diagnosis, asking: gate.act(
                 folder,
                 diagnosis,
@@ -2031,6 +2042,8 @@ def test_the_real_parts_give_verification_the_runs_repair_proof(monkeypatch, tmp
     parts = fault_runs.klaxon_parts(tmp_path, Deployer(DeployLog(tmp_path / "deploys.jsonl")))
     parts.verify_action(lambda: None)
     assert seen["plan_repair"].__qualname__ == "repair_planner.<locals>.planned" and set(seen) == {"plan_repair"}
+    assert parts.read_money.__qualname__ == "damage_parts.<locals>.read_money"  # week 9: it starts the clock
+    assert parts.stop_clock.__qualname__ == "Clock.stop"
 
 
 def test_the_repair_sentence_says_a_proven_plan_an_unproven_one_and_none():
@@ -2046,3 +2059,107 @@ def test_the_repair_sentence_says_a_proven_plan_an_unproven_one_and_none():
     assert fault_runs.repair_sentence({"id": None, "refused": "invariant 1 passed"}) == (
         "Code made no repair plan: invariant 1 passed."
     )
+
+
+# Week 9, item 2: the damage clock, while the request waits.
+
+
+def test_the_gated_command_starts_the_damage_clock_at_the_request_and_make_approve_logs_the_reading_shown(
+    monkeypatch, tmp_path
+):
+    import threading
+
+    from klaxon.checks import damage_clock
+
+    world = DockerStack()
+    patch_gated(monkeypatch, world, [tool("money_check", wait=True), NAMES_ROLLBACK], clock=True)
+    assert fault_runs.main(["run", "duplicate-delivery", "--evidence-dir", str(tmp_path)]) == 0
+    [folder] = tmp_path.iterdir()
+    saved = json.loads((folder / fault_runs.RUN_FILE).read_text())
+    [first] = damage_clock.load(folder)  # approved at once: the reading at the request only
+    at_request = saved["damage"]["at_request"]
+    assert (first["seq"], first["at_utc"], first["outcome"]) == (0, at_request["at_utc"], at_request["outcome"])
+    assert first["measures"]["counted_twice"] == {"events": 1, "cents": 2_500}  # the same check's report
+    approved = next(json.loads(line) for line in (folder / gate.LOG).read_text().splitlines() if '"approved"' in line)
+    assert approved["damage_shown"]["seq"] == 0 and approved["damage_shown"]["measures"] == first["measures"]
+    assert gate.read_request(folder)["sha256"] == gate.request_sha256(gate.read_request(folder))
+    assert "damage-clock" not in [thread.name for thread in threading.enumerate()]  # stopped with the gate
+
+
+def test_one_money_check_gives_the_runs_reading_and_the_clocks_report():
+    old = Event("evt_0001", "payment.succeeded", "pay_0001", 2_500, int(NOW) - 600)
+    evidence = [{"event_id": old.id, "type": old.type, "payment_id": "pay_0001", "amount_cents": 2_500}]
+    evidence[0] |= {"times_posted": 2, "expected": 1, "problem": "counted twice", "transaction_ids": [1, 2]}
+    made = MoneyReport(False, 0, 0, 2_500, [InvariantResult("posted_exactly_once", False, "made up", evidence)])
+    holder = type("Records", (), {"events": [old], "payments": [], "refunds": []})()
+    calls = []
+
+    def check(wait, timeout_seconds):
+        calls.append((wait, timeout_seconds))
+        return live.LiveCheck(int(NOW), None, holder, made)
+
+    found, report = fault_runs.read_with_report(check, 15.0, lambda: NOW)
+    assert calls == [(True, 15.0)] and report is made
+    assert found == verify.read(check, 15.0, lambda: NOW)
+
+    def stalled(wait, timeout_seconds):
+        raise live.NotSettled(live.Settling(False, 15.0, int(NOW), 3, None, {}))
+
+    found, report = fault_runs.read_with_report(stalled, 15.0, lambda: NOW)
+    assert found.outcome == "could not settle" and report is None
+
+
+def test_the_clock_starts_once_and_a_second_start_never_stops_the_run(tmp_path):
+    from klaxon.checks import damage_clock
+
+    def passed(wait, timeout_seconds):
+        return live.LiveCheck(int(NOW), None, type("R", (), {"events": []})(), MoneyReport(True, 0, 0, 0, []))
+
+    read_money, stop = fault_runs.damage_parts(tmp_path, passed, lambda: NOW)
+    assert read_money().outcome == "passed"
+    assert read_money().outcome == "passed"  # its clock is running: no second start, and no error
+    stop()
+    assert [found["seq"] for found in damage_clock.load(tmp_path)] == [0]
+
+
+def test_the_clock_stops_even_when_the_gate_raises():
+    world = DeployFault()
+    stopped = []
+
+    def broken(alert, diagnosis, before_asking):
+        before_asking()
+        raise gate.GateError("this folder already holds an approval request: one request per run")
+
+    world.klaxon.parts = lambda: replace(  # noqa: E731
+        fault_runs.Gated(
+            world.klaxon.read_money,
+            broken,
+            world.klaxon.decided,
+            world.klaxon.verify_action,
+            world.klaxon.propose_undo,
+            world.klaxon.deploys,
+        ),
+        stop_clock=lambda: stopped.append(True),
+    )
+    with pytest.raises(gate.GateError):
+        gated_run(world)
+    assert stopped == [True]
+
+
+def test_the_clock_stops_by_itself_once_the_request_is_decided(tmp_path):
+    import threading
+    import time
+
+    def passed(wait, timeout_seconds):
+        return live.LiveCheck(int(NOW), None, type("R", (), {"events": []})(), MoneyReport(True, 0, 0, 0, []))
+
+    read_money, stop = fault_runs.damage_parts(tmp_path, passed, lambda: NOW, every=0.01)
+    read_money()
+    (tmp_path / gate.DECISION).write_text("{}")  # make approve wrote a decision
+    deadline = time.monotonic() + 5.0
+    while "damage-clock" in [t.name for t in threading.enumerate()] and time.monotonic() < deadline:
+        time.sleep(0.01)
+    try:
+        assert "damage-clock" not in [t.name for t in threading.enumerate()]
+    finally:
+        stop()
