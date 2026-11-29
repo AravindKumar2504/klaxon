@@ -38,7 +38,7 @@ make eval-stats RUNS=evidence/week8/2026-11-20T161208Z_suite_claude-opus-5-5_pla
 
 ### Why
 
-**No diagnosis: a refused reply uses a step.** Refused replies happened in all three loops, and each one takes a step. Most were a hypothesis over 1,000 characters, though the schema in the prompt says `"maxLength": 1000` (`make loop-prompt ALERT='Consumer lag is high on ledger' OFFERED=1` prints it). In every other run with a refused reply, a step was left to try again. In these two LangGraph runs, the refusal came on the last step.
+**No diagnosis: a refused reply uses a step.** Refused replies happened in all three loops, and each one takes a step. Most were a hypothesis over 1,000 characters, though the schema in the prompt says `"maxLength": 1000` (`make loop-prompt ALERT='Consumer lag is high on ledger' OFFERED=1` prints it). In every other run with a refused reply, a step was left to try again. In these two LangGraph runs, the refusal came on the last step. The plain loop and LangGraph give the diagnosis no step of its own: it is one of the run's 10. The multi-agent loop's diagnosis is the fixer's, outside the investigator's 10 steps, and the roles share one more call for a second try (`src/klaxon/agent/team.py`, its docstring).
 
 | Loop | Runs | Runs with a refused reply | Refused replies | Of them, a hypothesis over 1,000 characters | Stopped at the step budget |
 |---|---|---|---|---|---|
