@@ -20,7 +20,10 @@ the investigating, the asking and the acting. One run, live (week 3's steps, the
        (klaxon.agent.gate) plans it, saves a request and waits, 10 minutes at most, for `make approve` in Aravind's
        own terminal. Only an approved plan runs.
    6b. After an action that ran, code verifies it (klaxon.agent.verify): health, and the money right after the
-       action (the damage at the action) and a minute later (the damage after it).
+       action (the damage at the action) and a minute later (the damage after it). When it passed and the later
+       check still found damage, the repair proof (klaxon.checks.repair, week 9) plans from that check: the plan,
+       or why there is none, is saved in the folder (repair-plan.json) and logged. It writes nothing; applying a
+       proven plan is a person's command (make repair-apply, klaxon.money_repair).
    6c. A failed verification makes Klaxon propose undoing its action, through the gate. In this system the gate
        refuses every undo (it would deploy a known-bad setting) and says that undoing it is a person's call.
    6d. The fault stays in place through all of it: the harness never clears it before Klaxon acts.
@@ -80,7 +83,7 @@ from klaxon.agent.mcp_client import McpClient, McpError
 from klaxon.agent.model import ModelError
 from klaxon.agent.tools import PLATFORM_VARIABLE, clean_text
 from klaxon.agent.trace import read_trace
-from klaxon.checks import live
+from klaxon.checks import live, repair
 from klaxon.checks.money import format_cents
 from klaxon.patient import cluster
 from klaxon.patient.deploys import Deploy, Deployer
@@ -611,6 +614,9 @@ def _gated_label(record: Record) -> list[str]:
             f"Code, not the model, then verified it (klaxon.agent.verify): {record.verification['verdict']}; {cause},"
             f" and {right}."
         )
+        planned = record.verification.get("repair")  # week 9: absent from verifications saved before it
+        if planned is not None:
+            said.append(repair_sentence(planned))
     elif "verify_began_at" in record.timings:
         said.append(f"Its verification began and did not finish: {record.stopped}.")
     if record.undo is not None:
@@ -621,6 +627,16 @@ def _gated_label(record: Record) -> list[str]:
     if record.removed_by is not None:
         said.append(removed_sentence(record.removed_by))
     return said
+
+
+def repair_sentence(planned: Mapping) -> str:
+    """What the repair proof made of the money left wrong (week 9, item 1), in a sentence for the run's label."""
+    if planned.get("id") is None:
+        return f"Code made no repair plan: {clean_text(str(planned.get('refused')), 300)}."
+    what = f"a repair of the money booked twice ({planned['id']}, {planned['count']} reversals)"
+    if planned.get("proven"):
+        return f"Code then planned {what} and proved it on a copy of the ledger; nothing was written."
+    return f"Code then planned {what}, and it is not proven on a copy of the ledger; nothing was written."
 
 
 def withheld_sentence(withheld: Mapping[str, str]) -> str:
@@ -690,6 +706,12 @@ def _render_gated(record: Record) -> list[str]:
     if record.verification is not None:
         lines += ["", f"Verification, by code and not by the model: {record.verification['verdict']}"]
         lines += [f"  {sentence}" for sentence in record.verification["said"]]
+        planned = record.verification.get("repair") or {}
+        if planned.get("proven"):
+            lines.append(
+                f"  The plan is saved in the run's folder ({repair.PLAN_FILE}). To review and apply it, in your own"
+                " terminal: make repair-apply RUN=<the run's folder>"
+            )
     if record.damage:
         lines += ["", "The damage, by the money check:"]
         for key, name in DAMAGE_POINTS:
@@ -824,6 +846,36 @@ def stops_as_interrupts() -> Iterator[None]:
             signal.signal(stop, handler)
 
 
+def repair_planner(
+    folder: Path, plan: Callable[[live.LiveCheck], dict] = repair.plan_live
+) -> Callable[[live.LiveCheck], dict]:
+    """Verification's repair proof for one run (week 9, item 1): the plan made from the later money check, saved in
+    the run's folder, once, and logged in its gate log. A proof that cannot run is saved and logged as no plan."""
+
+    def planned(later: live.LiveCheck) -> dict:
+        try:
+            made = plan(later)
+        except Exception as exc:  # the ledger out of reach, say: no plan, and the run goes on
+            made = repair.not_made(later.report, f"the repair proof could not run ({type(exc).__name__})")
+        repair.save(folder, made)
+        if made["id"] is None:
+            gate.log(folder, "no repair plan", why=made["refused"])
+        else:
+            gate.log(
+                folder,
+                "repair planned",
+                plan=made["id"],
+                sha256=made["sha256"],
+                count=made["count"],
+                cents=made["cents"],
+                proven=made["proven"],
+                why=made["refused"],
+            )
+        return made
+
+    return planned
+
+
 def klaxon_parts(folder: Path, deployer: Deployer) -> Gated:
     """The real gate, verification and undo, for one run's folder, on this Mac's stack. deployer: the faults' own
     (klaxon.faults.LocalStack), so a fault's deploys and Klaxon's share one deploy log, and one lock."""
@@ -831,11 +883,12 @@ def klaxon_parts(folder: Path, deployer: Deployer) -> Gated:
     def propose_undo(outcome: gate.Outcome, found: verify.Verification) -> gate.Outcome:
         return gate.propose_undo(folder, outcome, deployer, "the verification failed: " + " ".join(found.said))
 
+    planner = repair_planner(folder)
     return Gated(
         read_money=lambda: verify.read(live.check_live, alerts.MONEY_SETTLE_SECONDS),
         act=lambda alert, diagnosis, asking: gate.act(folder, diagnosis, deployer, asdict(alert), before_asking=asking),
         decided=lambda: gate.decided(folder),
-        verify_action=verify.verify,
+        verify_action=lambda rules: verify.verify(rules, plan_repair=planner),
         propose_undo=propose_undo,
         deploys=deployer.log.records,
     )
@@ -847,9 +900,16 @@ def kind_parts(folder: Path) -> Gated:
     (cluster.klaxons_deployer: kind's own deploy log, the faults' too, and its lock), never the admin's access. And
     health reads the cluster as klaxon-reader: every rollout done and every pod ready, with the rules quiet."""
     deployer = cluster.klaxons_deployer()
+    planner = repair_planner(folder)  # the ledger read as on Compose: the cluster serves the same ports
 
     def verify_action(rules: Callable[[], alerts.Evaluation]) -> verify.Verification:
-        return verify.verify(rules, containers=cluster.health_objects, unwell=verify.cluster_unwell, what="the cluster")
+        return verify.verify(
+            rules,
+            containers=cluster.health_objects,
+            unwell=verify.cluster_unwell,
+            what="the cluster",
+            plan_repair=planner,
+        )
 
     def propose_undo(outcome: gate.Outcome, found: verify.Verification) -> gate.Outcome:
         return gate.propose_undo(folder, outcome, deployer, "the verification failed: " + " ".join(found.said))

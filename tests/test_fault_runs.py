@@ -24,7 +24,7 @@ from klaxon.agent.contract import Diagnosis, Evidence, FixAction, ProposedFix
 from klaxon.agent.model import ModelError, Recording, ScriptedModel, text_sha256
 from klaxon.agent.tools import make_tools
 from klaxon.agent.trace import read_trace
-from klaxon.checks import live
+from klaxon.checks import live, repair
 from klaxon.checks.money import InvariantResult, MoneyReport
 from klaxon.patient.deploys import Deploy, DeployError
 from klaxon.patient.provider import Event
@@ -1440,7 +1440,9 @@ def money_checks(world, new_damage=False):
     return check
 
 
-def patch_gated(monkeypatch, world, script, answer="{id}", new_damage=False, before_answer=None, after_gate=None):
+def patch_gated(
+    monkeypatch, world, script, answer="{id}", new_damage=False, before_answer=None, after_gate=None, planner=None
+):
     monkeypatch.setattr(fault_runs, "preflight", lambda model: Path("/made-up/claude"))
     monkeypatch.setattr(fault_runs.faults, "LocalStack", lambda: world.local)
     monkeypatch.setattr(fault_runs.alerts, "Alerting", world.alerting)
@@ -1501,7 +1503,13 @@ def patch_gated(monkeypatch, world, script, answer="{id}", new_damage=False, bef
                 before_asking=asking,
             ),
             verify_action=lambda rules: verify.verify(
-                rules, check, lambda: HEALTHY_ROWS, world.sleep, world.clock, now
+                rules,
+                check,
+                lambda: HEALTHY_ROWS,
+                world.sleep,
+                world.clock,
+                now,
+                plan_repair=None if planner is None else fault_runs.repair_planner(folder, plan=planner),
             ),
         )
 
@@ -1922,3 +1930,96 @@ def test_a_rehearsal_on_compose_keeps_week_4s_folder_and_one_on_kind_has_its_own
     assert fault_runs.main(["rehearse", "provider-outage"]) == 0
     [folder] = (tmp_path / "evidence").glob("*/*")
     assert folder.parent == tmp_path / "evidence" / "week4" and folder.name.endswith("_rehearsal_provider-outage")
+
+
+# Week 9, item 1: the repair proof, after a passed verification that still found damage.
+
+
+def proven_plan():
+    """A real plan, proven on a copy: the first piece's naive handler booked one webhook twice."""
+    from klaxon.demo import duplicate_webhook
+
+    result = duplicate_webhook.run("naive", seed=7)
+    return repair.make_plan(result.report, result.ledger.conn, result.provider)
+
+
+def test_the_gated_command_saves_and_logs_the_repair_plan_its_verification_made(monkeypatch, tmp_path, capsys):
+    world = DockerStack()
+    plan = proven_plan()
+    asked = []
+
+    def planner(later):
+        asked.append(later.cutoff)
+        return plan
+
+    patch_gated(monkeypatch, world, [tool("money_check", wait=True), NAMES_ROLLBACK], planner=planner)
+    assert fault_runs.main(["run", "duplicate-delivery", "--evidence-dir", str(tmp_path)]) == 0
+    [folder] = tmp_path.iterdir()
+    saved = json.loads((folder / fault_runs.RUN_FILE).read_text())
+    assert saved["verification"]["verdict"] == "passed" and len(asked) == 1  # once, from the later check
+    assert saved["verification"]["repair"] == plan == json.loads((folder / repair.PLAN_FILE).read_text())
+    lines = [json.loads(line) for line in (folder / gate.LOG).read_text().splitlines()]
+    assert [line["event"] for line in lines][-2:] == ["done", "repair planned"]
+    assert {key: lines[-1][key] for key in ("plan", "sha256", "count", "cents", "proven", "why")} == {
+        "plan": plan["id"],
+        "sha256": plan["sha256"],
+        "count": 1,
+        "cents": plan["cents"],
+        "proven": True,
+        "why": None,
+    }
+    assert (
+        f"Code then planned a repair of the money booked twice ({plan['id']}, 1 reversals) and proved it on a copy of"
+        " the ledger; nothing was written."
+    ) in saved["label"]
+    out = capsys.readouterr().out
+    assert f"  A repair plan ({plan['id']}), proven on a copy of the ledger: reverse 1 postings (" in out
+    assert "To review and apply it, in your own terminal: make repair-apply RUN=<the run's folder>" in out
+
+
+def test_a_repair_proof_that_cannot_run_is_saved_and_logged_as_no_plan(monkeypatch, tmp_path):
+    world = DockerStack()
+
+    def planner(later):
+        raise OSError("the ledger is out of reach")
+
+    patch_gated(monkeypatch, world, [tool("money_check", wait=True), NAMES_ROLLBACK], planner=planner)
+    assert fault_runs.main(["run", "duplicate-delivery", "--evidence-dir", str(tmp_path)]) == 0
+    [folder] = tmp_path.iterdir()
+    saved = json.loads((folder / fault_runs.RUN_FILE).read_text())
+    why = "the repair proof could not run (OSError)"
+    assert saved["verification"]["repair"]["refused"] == why
+    assert json.loads((folder / repair.PLAN_FILE).read_text())["refused"] == why
+    last = json.loads((folder / gate.LOG).read_text().splitlines()[-1])
+    assert (last["event"], last["why"]) == ("no repair plan", why)
+    assert f"Code made no repair plan: {why}." in saved["label"]
+    assert saved["verification"]["said"][-1] == f"No repair plan: {why}."
+
+
+def test_no_plan_is_saved_when_the_verification_fails(monkeypatch, tmp_path):
+    world = DockerStack()
+    asked = []
+    patch_gated(
+        monkeypatch,
+        world,
+        [tool("money_check", wait=True), NAMES_ROLLBACK],
+        new_damage=True,
+        planner=lambda later: asked.append(later) or proven_plan(),
+    )
+    assert fault_runs.main(["run", "duplicate-delivery", "--evidence-dir", str(tmp_path)]) == 1
+    [folder] = tmp_path.iterdir()
+    saved = json.loads((folder / fault_runs.RUN_FILE).read_text())
+    assert saved["verification"]["verdict"] == "failed" and saved["verification"]["repair"] is None
+    assert asked == [] and not (folder / repair.PLAN_FILE).exists()
+    assert "repair plan" not in saved["label"]
+
+
+def test_a_verification_saved_before_the_repair_proof_reads_as_before():
+    record = fault_runs.Record({"name": "x", "title": "t", "cause": "c"}, {}, {}, gated=True)
+    record.verification = {
+        "verdict": "passed",
+        "said": ["Healthy."],
+        "money": {"cause_removed": True, "right": False},
+    }  # week 4's shape: no "repair" key
+    assert "repair" not in fault_runs.label(record).lower().replace("repairs", "")
+    assert "make repair-apply" not in fault_runs.render(record)
