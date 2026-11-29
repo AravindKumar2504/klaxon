@@ -720,3 +720,13 @@ def test_a_revision_that_fails_is_never_asked_again(tmp_path, error, kept):
 
 def test_the_revision_node_has_no_edge_back_to_itself():
     assert team.EDGES["revision"] == {"no reply: stop": team.END, "taken": team.END}
+
+
+def test_a_fixer_reply_too_long_to_use_goes_back_cut_as_in_the_plain_loop(tmp_path):
+    """The review's L5: the plain loop's _add cuts a reply at MAX_REPLY; the fixer's went back whole."""
+    too_long = "x" * (loop.MAX_REPLY + 50)
+    script = [triage(), tool(), report("c1"), too_long, diagnose("c1"), review()]
+    result, model, _, _ = investigate(tmp_path, script)
+    assert result.reason == "diagnosed"
+    back = model.calls[4][1][1].content  # the fixer's second call: its first reply, as it went back
+    assert back == loop._as_turn(too_long) and back.endswith("...[50 more characters]")
