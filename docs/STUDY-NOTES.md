@@ -1348,7 +1348,7 @@ What you chose, and what you should be able to explain about each part. The list
 - A Wilson interval: a range for a rate measured on a small sample. Even 24 of 24 has a low end well under 100%.
 - Calibration, with a Brier score: does the stated confidence match being right? With almost every run right, there is little to measure, and the report will say so.
 
-**What waits for your word.** The hash, by Fri Nov 27. The Week 9 defaults. And whether to cut Terraform and move the video, the write-up and the resume bullets after Dec 4.
+**What waits for your word.** The hash, by Fri Nov 27. The Week 9 defaults. And whether to cut Terraform and move the video, the write-up and the resume bullets after Dec 4. (Decided 2026-11-29: Terraform is cut, and the other three come after Dec 4.)
 
 ## Week 9 so far (2026-11-27)
 
