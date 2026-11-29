@@ -1157,3 +1157,26 @@ def test_an_ordinary_rate_limit_is_not_said_as_the_seats_usage_limit(fake, recor
 )
 def test_the_seats_limit_is_said_only_when_the_event_says_so(event, said):
     assert cc.limit_said(event) == getattr(cc, said)
+
+
+def test_at_a_limit_stderr_is_left_out_of_the_error_and_the_recording(fake, recording):
+    """Week 8, item 5's review (finding 12): Claude Code's last words on stderr were kept, and at a limit they could
+    give its reset time, as its events' words do."""
+    # No result: Claude Code stops after its words at the limit, and the error quotes stderr's last line, as it does.
+    fake.plan(
+        [("event", init()), ("event", assistant(SAID_AT_THE_LIMIT) | AT_THE_LIMIT), ("stderr", SAID_AT_THE_LIMIT)],
+        exit=1,
+    )
+    with pytest.raises(m.ModelError, match="stopped without a result") as refused:
+        live(fake, recording).ask(SYSTEM, ASK)
+    failure = records(recording)[-1]
+    assert failure["details"]["stderr"] == "" and failure["details"]["left_out_of_raw"]["stderr"] == 1  # said
+    assert "3:00am" not in recording.path.read_text() and "3:00am" not in str(refused.value)
+
+
+def test_away_from_a_limit_stderr_keeps_its_last_words(fake, recording):
+    fake.plan([("event", init()), ("stderr", "Not logged in")], exit=1)
+    with pytest.raises(m.ModelError, match="Not logged in"):
+        live(fake, recording).ask(SYSTEM, ASK)
+    failure = records(recording)[-1]
+    assert "Not logged in" in failure["details"]["stderr"] and "stderr" not in failure["details"]["left_out_of_raw"]
