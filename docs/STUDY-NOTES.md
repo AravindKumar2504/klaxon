@@ -1369,3 +1369,49 @@ Your hash is committed in `docs/HELD-OUT.md`. From now on, anyone can check that
 - Neither chat will change the agent. The agent changes before the freeze were all planned on Nov 26, before the note, and will be made in a chat that has not seen it.
 - `git log` from the hash's commit to the `heldout-freeze` tag will list every agent change, so a reviewer can check that none targets your faults.
 - The docs say all of this. A claim no stronger than the evidence is what the INFO rubric asks for.
+
+## Week 9, items 1 and 2 (2026-11-29)
+
+**What happens now after an approved rollback.** Verification runs as before: health, then the money right after the action and a minute later. New: when it passes (healthy, and the cause removed) and the later check still finds damage, code asks the repair proof for a plan, from that later check. The plan, or why there is none, is saved in the run's folder (`repair-plan.json`), logged in its repair log (`repair-log.jsonl`: "repair planned" or "no repair plan"), and said in verification's report. The model is not called. Nothing is written to the ledger.
+- No plan is asked for when verification failed or could not verify (the cause may still be there), or when the money is right.
+- The proof reads the live ledger as `klaxon_readonly`, in one REPEATABLE READ snapshot, and only then the provider's records. Traffic still flows during verification: two reads of the books at different moments could hold a line whose posting the copy lacks, and books read after the provider could hold a new payment the provider's records lack. The money check reads in the same order, for the same reason.
+- What the plan does not cover is said: payments and refunds that disagree with the provider (invariants 4 and 5) stay a person's.
+
+**`make repair-apply RUN=<folder>`, step by step, and why.**
+1. It reads the plan and checks it whole: proven, not refused, its SHA-256 and id its own. One changed byte is refused.
+2. It shows the plan, and you type its id. Anything else applies nothing. No terminal, no repair: Claude's shell is refused, as with `make approve`.
+3. Then one transaction, as `ledger_writer`, which can add rows and never change or delete one, at REPEATABLE READ (one snapshot of the books, plus what it writes):
+   - It takes the snapshot, then reads the provider's records, as the proof does.
+   - It finds the double postings again, at the plan's cutoff, with the code that planned them. Any difference refuses. The books can change between the plan and your command, so the check is made where the write is.
+   - It gives `processed_events` a row for every booked event that lacks one. The naive handler kept no record, so after a rollback a late copy of such a webhook was booked again (known gap 18 (a)). Now the idempotent handler skips it.
+   - It reverses each planned posting: a new posting, every line flipped, pointing at it.
+   - It runs invariants 1 to 3 again, and commits only if all three pass. Otherwise all of it rolls back, the `processed_events` rows too.
+4. It saves `repair-applied.json` once: what it wrote, and the money off before the repair.
+
+Every step goes to the run's repair log, `repair-log.jsonl`, not the gate's log (the gate's log is the approval's record, and the postmortem reads it). A step inside the transaction is logged as not committed; the last line says whether it committed. A webhook of a planned event booked at the same moment either is in the snapshot (and the plan no longer matches), or makes the database refuse the transaction (a serialization failure: nothing is written, and you can run the command again), or waits behind your `processed_events` row and is then skipped.
+
+**`make repair-undo RUN=<folder>`.** It checks that `repair-applied.json` lists exactly the plan's reversals, and that each reversal is still the repair's own (it points at its posting, with the description the repair wrote). Then it posts each reversed posting again, as a new posting with its own lines. It cannot reverse the reversal: the ledger never reverses a reversal. It commits only if the books are as they were before the repair: balanced, the same double postings, and the same money off. The `processed_events` rows stay: those events are booked either way, and `ledger_writer` cannot delete.
+
+**The damage clock.** While a request waits, the run reads the money every 15 s, plus the time each reading takes, as the alert rules do. Each reading goes in `damage-clock.jsonl`: overcharged payments and their cents, events counted more than once and their cents, and the money off; or why the check gave no verdict. The first reading is the run's own at the request: one money check gives both. The clock stops once your decision is on file.
+- `make approve` shows it under the request: the reading at the request, the latest and its age, and each measure's growth a minute. For faults 2 and 5 the check cannot settle (the books are behind), so it says that no money damage was found, and why.
+- The latest reading shown goes in your decision's log line (`damage_shown`). The request does not change.
+- It shows the readings as they are when `make approve` draws the request. It does not refresh while you type.
+
+**What to be ready to explain.**
+- Why you apply the repair and Klaxon never does: your decision of 2026-10-19. A rollback is bounded and has an undo; a write to the books needs a person's judgment.
+- Why prove on a copy first: you see that the books would pass before anything is written.
+- Why the plan is found again inside the transaction: it may be minutes old by the time you type its id.
+- Why each agent change has its own commit: `git log 6248b74..heldout-freeze -- src/klaxon/agent` will list every change made before the freeze, for the held-out protocol. So far it lists four: `4dcd7b1` (verification asks for the plan), `e7cbc15` (`make approve` shows the clock), and two small fixes the separate review found in them, `b4fc6ef` and `414515e`.
+- The limits. A repair stopped between its commit and its last log line leaves no record; each reversal's description names the plan. Any process running as you can type the id or write the files, as with `make approve`. The stack test has not run yet: until it does, the commands' SQL has run only on SQLite.
+- What a separate review found, and what changed (`DECISIONS.md`, 2026-11-29): on PostgreSQL every apply and undo would have been refused (psycopg will not fetch from an INSERT that returns no rows); the provider's records were read before the books; the undo trusted its record; the repair's steps went to the gate's log. All fixed, with tests.
+
+**Your review on Mon Nov 30** (about an hour, offline unless you choose step 6).
+1. Read this section.
+2. `make test`. Expect "3883 passed, 2 skipped, 117 deselected, 10 xfailed" (measured at `2cae166`, in about a minute).
+3. `make repair-demo`, in the app's Terminal panel. Type the plan's id at each question (twice). Expect the money check FAILED before the repair (one event posted 2 times), PASSED after it, a late copy of the webhook "200, already_processed", and FAILED again after the undo, with the same money off as before. Then open the demo folder's `repair-log.jsonl`.
+4. `make gate-demo` in one terminal. Wait about 45 s, then run `make approve RUN=<its folder>` in a second one. Under the request: the damage clock, with made-up readings that grow about 8 events a minute. Type anything but the id to deny it. Then open the folder's `gate.jsonl`: your decision's line has `damage_shown`.
+5. Read the code: in `src/klaxon/money_repair.py`, `read_plan`, `apply_plan`, `found_again`, `reverse`, `_applied_record` and `undo_plan`; in `src/klaxon/checks/repair.py`, `reversals_from`, `make_plan` and `plan_live`; the agent's four commits, `git show 4dcd7b1 e7cbc15 b4fc6ef 414515e`; in `src/klaxon/checks/damage_clock.py`, `measure`, `Clock.run` and `lines`; in `src/klaxon/fault_runs.py`, `repair_planner`, `damage_parts` and `_act`.
+6. Optional, with Docker and your OK at the time (about 5 minutes): `make up`; then `.venv/bin/python -m pytest -q -p no:cacheprovider -m integration tests/integration/test_money_repair.py` (expect 6 passed; it works in a scratch database, so the stack's data is not touched); then the 2 stack mutants, `caffeinate -i .venv/bin/python -u scripts/mutation_check.py "$PWD" <a scratch folder> --stack-only --only src/klaxon/money_repair.py`; then `make down`, and quit Docker.
+7. Calls that are yours: accept items 1 and 2, or not; the defaults (j) to (s) and the review's fixes (`DECISIONS.md`, 2026-11-29); when the stack test runs. Nothing is pushed.
+
+If item 1 is not reviewed by Monday, the plan says the written proposal ships instead (the plan, with its transaction ids), and nothing more is added.
