@@ -49,6 +49,11 @@ The verdict: passed (healthy, and the cause removed), failed (not healthy, or ne
 money check that could run, so whether the cause is removed is not known). A failed verification makes Klaxon
 propose undoing its action, through the gate (klaxon.agent.gate.propose_undo).
 
+The repair proof (week 9, item 1): when the verification passed and its later money check, settled, still found
+damage, code asks klaxon.checks.repair for a plan, from that check. The proof plans only for events counted more
+than once, and proves the plan on a copy of the ledger; it writes nothing. Anything else stays a person's to repair,
+and the proof says why. The report says what it proposes. The model is not called, and sees none of it.
+
 Its limit: it sees what a minute of traffic shows. A cause that shows only now and then may not show in that minute.
 """
 
@@ -62,7 +67,7 @@ from dataclasses import asdict, dataclass
 
 from klaxon import alerts
 from klaxon.agent.tools import ONE_SHOT, clean_text
-from klaxon.checks import live
+from klaxon.checks import live, repair
 from klaxon.checks.money import OVER_REFUNDED, MoneyReport, format_cents
 from klaxon.patient import stack
 from klaxon.patient.deploys import utc_now
@@ -130,6 +135,13 @@ def read(
 ) -> Reading:
     """One money check, waiting up to timeout seconds to settle. Never raises: a check that cannot settle or run is
     a reading too, with why."""
+    return _read(check, timeout, now)[0]
+
+
+def _read(
+    check: Callable[..., live.LiveCheck], timeout: float, now: Callable[[], float]
+) -> tuple[Reading, live.LiveCheck | None]:
+    """read(), and the check itself when it gave a verdict (a repair plan is made from it); None when it gave none."""
     at = utc_now(now)
     try:
         result = check(wait=True, timeout_seconds=timeout)
@@ -138,19 +150,20 @@ def read(
         behind = None
         if isinstance(settling.behind, dict):
             behind = {clean_text(str(group), 40): n for group, n in settling.behind.items() if isinstance(n, int)}
-        return Reading(at, "could not settle", settling.cutoff, behind=behind, why=_not_settled(settling, behind))
+        return Reading(at, "could not settle", settling.cutoff, behind=behind, why=_not_settled(settling, behind)), None
     except live.ClockProblem:
-        return Reading(at, "could not run", None, why="the provider's clock and its records disagree")
+        return Reading(at, "could not run", None, why="the provider's clock and its records disagree"), None
     except Exception as exc:  # out of reach, or an answer the check refuses to read: no verdict either way
-        return Reading(at, "could not run", None, why=f"the money check could not run ({type(exc).__name__})")
+        return Reading(at, "could not run", None, why=f"the money check could not run ({type(exc).__name__})"), None
     report = result.report
-    return Reading(
+    found = Reading(
         at,
         "passed" if report.passed else "failed",
         result.cutoff,
         findings_of(report, result.provider),
         int(report.money_off_cents),
     )
+    return found, result
 
 
 def _not_settled(settling: live.Settling, behind: Mapping[str, int] | None) -> str:
@@ -453,6 +466,9 @@ class Verification:
     at_action: Reading  # the money check right after the action
     after: Reading  # the money check at least a minute after it
     money: Money
+    # Week 9, item 1: the repair proof's plan for the later check's findings (klaxon.checks.repair), or why it made
+    # none. None: none was asked for (the verification did not pass, the money is right, or no proof was given).
+    repair: dict | None = None
 
     @property
     def said(self) -> tuple[str, ...]:
@@ -466,6 +482,7 @@ class Verification:
             "money": asdict(self.money),
             "at_action": self.at_action.to_dict(),
             "after": self.after.to_dict(),
+            "repair": self.repair,
         }
 
 
@@ -481,17 +498,20 @@ def verify(
     every: float = EVERY_SECONDS,
     unwell: Callable[[Sequence[Mapping]], str | None] = containers_unwell,
     what: str = "docker",
+    plan_repair: Callable[[live.LiveCheck], Mapping] | None = None,
 ) -> Verification:
     """Verify an action that has just run: the money check right after it, health, then the money check again, no
     sooner than `observe` seconds after the action. rules: one evaluation of the symptom rules, with fresh counts.
-    containers, unwell and what: how health reads and judges the stack (Compose's by default; kind's, week 6)."""
+    containers, unwell and what: how health reads and judges the stack (Compose's by default; kind's, week 6).
+    plan_repair (week 9, item 1): the repair proof, given the later check, when the verification passed and that
+    check found damage (klaxon.checks.repair.plan_live, and the run saves and logs its plan)."""
     acted = clock()
     at_action = read(check, SETTLE_SECONDS, now)
     health = wait_healthy(rules, containers, sleep, clock, within, every, unwell, what)
     left = observe - (clock() - acted)
     if left > 0:
         sleep(left)
-    after = read(check, SETTLE_SECONDS, now)
+    after, later = _read(check, SETTLE_SECONDS, now)
     money = judge(at_action, after)
     if not health.healthy or money.cause_removed is False:
         verdict = "failed"
@@ -499,7 +519,18 @@ def verify(
         verdict = "could not verify"
     else:
         verdict = "passed"
-    return Verification(verdict, health, at_action, after, money)
+    planned = None
+    if plan_repair is not None and verdict == "passed" and after.outcome == "failed" and later is not None:
+        planned = _plan(plan_repair, later)
+    return Verification(verdict, health, at_action, after, money, planned)
+
+
+def _plan(plan_repair: Callable[[live.LiveCheck], Mapping], later: live.LiveCheck) -> dict:
+    """The repair proof's plan from the later check. Never raises: a proof that cannot run is said so, as no plan."""
+    try:
+        return dict(plan_repair(later))
+    except Exception as exc:
+        return repair.not_made(later.report, f"the repair proof could not run ({type(exc).__name__})")
 
 
 def _n(n: int, one: str, many: str) -> str:
@@ -583,4 +614,10 @@ def say(found: Verification) -> list[str]:
         )
     else:
         lines.append(f"Whether the money is right is not known: the money check {after.outcome} ({after.why}).")
+    if found.repair is not None:
+        lines += repair.say(found.repair)
+        counts = after.counts()
+        rest = [_n(counts[kind], *SAID[kind]) for kind in (PAYMENT, REFUND) if counts.get(kind)]
+        if found.repair.get("proven") and rest:  # invariants 4 and 5: what the provider did, not our books
+            lines.append(f"The plan repairs the ledger only. Still a person's to repair: {', '.join(rest)}.")
     return lines
