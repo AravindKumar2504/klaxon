@@ -8,7 +8,10 @@ For a run whose diagnosis names an action (fix_action, klaxon.agent.contract):
     2. The run saves an approval request in its folder (approval-request.json), says how to answer it, and waits.
     3. In his own terminal, Aravind runs `make approve RUN=<folder>`. It shows the request, and he types the
        request's id to approve it; anything else denies it. The command refuses unless it can read from a
-       terminal, so a process without one (Claude's shell, for one) cannot approve.
+       terminal, so a process without one (Claude's shell, for one) cannot approve. Under the request it shows the
+       damage clock (week 9, item 2; klaxon.checks.damage_clock): the money as code read it while the request
+       waits, and its growth a minute. The reading shown goes in the log line of the decision; the request, and
+       its SHA-256, do not change.
     4. No decision within 10 minutes means denied (by the wall clock too: a Mac's other clock stops while it
        sleeps). A decision counts only for the request it names, whole: one that names another request, or this
        one changed after it was saved, is denied. A run that stops while it waits closes its request with a denial.
@@ -57,6 +60,7 @@ from klaxon.agent import actions
 from klaxon.agent.actions import ActionRefused, Plan
 from klaxon.agent.contract import Diagnosis
 from klaxon.agent.tools import clean, clean_text
+from klaxon.checks import damage_clock
 from klaxon.patient.deploys import Deployer, DeployError
 from klaxon.patient.stack import StackError
 
@@ -561,6 +565,12 @@ def _one_line(text: object, limit: int = 1000) -> str:
     return " ".join(clean_text(str(text), limit).split())
 
 
+def _clock_line(text: str) -> str:
+    """A line of the damage clock: hidden characters out and no line break, so nothing in a reading can pass for a
+    line of the request's own; its own spacing kept."""
+    return " ".join(clean_text(text, 600).splitlines())
+
+
 def render(request: Mapping, now: float) -> str:
     """The request as Aravind reads it: the plan code worked out, then the model's diagnosis, apart and labeled."""
     left = _seconds(request["expires_at"]) - now
@@ -633,6 +643,9 @@ def approve(
         terminal.write(f"The request expired at {request['expires_at']}: there is nothing to approve.\n")
         return 1
     terminal.write(render(request, now()))
+    readings = damage_clock.load(folder)  # week 9, item 2: saved by the run's clock while the request waits
+    terminal.write("\n".join(_clock_line(line) for line in damage_clock.lines(readings, now())) + "\n\n")
+    shown = damage_clock.shown(readings, now())
     answer = terminal.ask(f"Type {request['id']} to approve it. Anything else denies it: ")
     if now() >= _seconds(request["expires_at"]):
         terminal.write("It expired while you read it: nothing was approved.\n")
@@ -651,7 +664,15 @@ def approve(
         terminal.write("It was decided meanwhile (it may have expired): nothing was written.\n")
         return 1
     sha = hashlib.sha256(written).hexdigest()  # the bytes written: the run logs the same hash when it takes them
-    log(folder, decision["decision"], now, request=request["id"], how=decision["how"], decision_sha256=sha)
+    log(
+        folder,
+        decision["decision"],
+        now,
+        request=request["id"],
+        how=decision["how"],
+        decision_sha256=sha,
+        damage_shown=shown,
+    )
     if approved:
         terminal.write("Approved. The run acts now, if the stack still is as it was planned on.\n")
     else:

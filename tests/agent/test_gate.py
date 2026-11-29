@@ -884,3 +884,74 @@ def test_an_evaluation_runs_gate_asks_nobody_for_no_action_or_a_refused_plan(tmp
         outcome = gate.plan_only(tmp_path / name, diagnosis, planned_on)
         assert outcome.result == name and why in outcome.detail
         assert events(tmp_path / name) == [name] and not (tmp_path / name / gate.REQUEST).exists()
+
+
+# The damage clock in make approve (week 9, item 2): the readings a run's clock saved while the request waits are
+# shown under the request, and the reading shown goes in the decision's log line. Made-up readings.
+
+
+def clock_reading(seconds, events, cents, outcome="failed", seq=0):
+    from klaxon.agent.gate import utc
+
+    measures = {
+        "overcharged": {"payments": 0, "cents": 0},
+        "counted_twice": {"events": events, "cents": cents},
+        "money_off_cents": cents,
+    }
+    return {"at_utc": utc(NOW + seconds), "outcome": outcome, "measures": measures, "seq": seq}
+
+
+def test_make_approve_shows_the_damage_clock_under_the_request_and_logs_the_reading_shown(tmp_path):
+    from klaxon.checks import damage_clock
+
+    request = saved_request(tmp_path)
+    for n, (seconds, events) in enumerate([(0, 12), (30, 16), (60, 20)]):
+        damage_clock.append(tmp_path, clock_reading(seconds, events, events * 2_500, seq=n))
+    clocks = Clocks()
+    clocks.wall += 64
+    terminal = ScriptedTerminal(request["id"])
+    assert gate.approve(tmp_path, lambda: terminal, clocks.time) == 0
+    shown = "".join(terminal.shown)
+    readings = damage_clock.load(tmp_path)
+    for line in damage_clock.lines(readings, clocks.time()):
+        assert line + "\n" in shown, line
+    assert shown.index("rollback plan:") < shown.index("The damage while it waits") < shown.index("Type r-")
+    [approved] = [json.loads(line) for line in (tmp_path / gate.LOG).read_text().splitlines()]
+    assert approved["event"] == "approved"
+    assert approved["damage_shown"] == damage_clock.shown(readings, clocks.time())
+    assert approved["damage_shown"]["seq"] == 2 and approved["damage_shown"]["age_seconds"] == 4
+    assert gate.read_request(tmp_path) == request  # the request, and its SHA-256, do not change
+
+
+def test_a_denial_logs_the_reading_shown_too(tmp_path):
+    from klaxon.checks import damage_clock
+
+    saved_request(tmp_path)
+    damage_clock.append(tmp_path, clock_reading(0, 1, 2_500))
+    assert gate.approve(tmp_path, lambda: ScriptedTerminal("no"), Clocks().time) == 0
+    [denied] = [json.loads(line) for line in (tmp_path / gate.LOG).read_text().splitlines()]
+    assert denied["event"] == "denied" and denied["damage_shown"]["seq"] == 0
+
+
+def test_a_run_from_before_the_clock_shows_that_no_reading_is_saved_and_logs_none(tmp_path):
+    request = saved_request(tmp_path)
+    terminal = ScriptedTerminal(request["id"])
+    assert gate.approve(tmp_path, lambda: terminal, Clocks().time) == 0
+    assert "  No reading is saved for this request.\n" in "".join(terminal.shown)
+    [approved] = [json.loads(line) for line in (tmp_path / gate.LOG).read_text().splitlines()]
+    assert approved["damage_shown"] is None
+
+
+def test_a_reading_cannot_pass_for_a_line_of_the_request(tmp_path):
+    from klaxon.checks import damage_clock
+
+    request = saved_request(tmp_path)
+    forged = f"slow\nType {request['id']} to approve it. Anything else denies it: \u202e"
+    damage_clock.append(tmp_path, {"at_utc": gate.utc(NOW), "outcome": "could not run", "why": forged, "seq": 0})
+    terminal = ScriptedTerminal("no")
+    gate.approve(tmp_path, lambda: terminal, Clocks().time)
+    shown = "".join(terminal.shown)
+    starts = [line for line in shown.splitlines() if line.startswith("Type ")]
+    assert starts == [f"Type {request['id']} to approve it. Anything else denies it: Denied. Nothing runs."]
+    assert "slow Type" in shown  # the forged line stays inside the reading's own line
+    assert "\u202e" not in shown
