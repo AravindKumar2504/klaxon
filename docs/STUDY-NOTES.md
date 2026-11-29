@@ -1359,3 +1359,13 @@ What you chose, and what you should be able to explain about each part. The list
 - pass^3 is stricter than a rate: the plain loop named every case on every seed (8 of 8), LangGraph 6 of 8, the multi-agent loop 7 of 8.
 
 **What the repair proof's core does.** It reads invariant 1's findings, keeps each double-posted event's first posting, plans reversals for the rest, copies the ledger into SQLite, applies them there, and runs invariants 1 to 3 on the copy. It never writes to the ledger it reads. It refuses anything that is not money booked twice: a lost event is a missing posting, not an extra one, and a posting the provider never sent needs a person to find out where it came from.
+
+## The held-out hash (2026-11-29)
+
+Your hash is committed in `docs/HELD-OUT.md`. From now on, anyone can check that the file you show at the freeze is the one you fixed on Nov 28: one changed byte gives a different hash.
+
+**What to be ready to explain.** A note pasted with the hash named two operations your faults use, and two coding chats saw it. So the held-out set is not fully blind. What keeps it fair:
+- The chats learned two operation names, not the causes, services, alerts, decoy or fixes.
+- Neither chat will change the agent. The agent changes before the freeze were all planned on Nov 26, before the note, and will be made in a chat that has not seen it.
+- `git log` from the hash's commit to the `heldout-freeze` tag will list every agent change, so a reviewer can check that none targets your faults.
+- The docs say all of this. A claim no stronger than the evidence is what the INFO rubric asks for.

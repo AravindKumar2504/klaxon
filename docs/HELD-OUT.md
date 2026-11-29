@@ -41,9 +41,10 @@ INFO 7375's final grades "a held-out set": cases set aside before anything was t
 - The hash shows the file did not change after the commit. It does not show that nobody read it. The AI coding agent is told never to open it, and its path is in no Klaxon file.
 - The tag shows the agent did not change after the freeze: for the held-out runs, `git diff heldout-freeze -- src/klaxon/agent` is empty.
 - One or two faults with three seeds each is a small sample. A miss says more than a hit.
+- The hash came with a pasted note that named two operations the faults use, and two Klaxon coding chats saw it (2026-11-28). Neither will change the agent. The agent changes left before the freeze were all planned on 2026-11-26 (`PLAN.md`); they will be made in a chat that has not seen the note, and `git log <this row's commit>..heldout-freeze -- src/klaxon/agent` will list each one. One of the two chats also said one operation may need a setting changed on the demo stack when the faults are built.
 
 ## The commitment
 
 | Committed (UTC) | SHA-256 of the private file | Faults in it |
 |---|---|---|
-| not yet | | |
+| 2026-11-29 | `5df480e04433c65cc8e78a32e855736c947b558f3a81be64af928510eca925c5` | not stated |
