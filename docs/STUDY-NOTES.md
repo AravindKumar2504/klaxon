@@ -1424,3 +1424,15 @@ If item 1 is not reviewed by Monday, the plan says the written proposal ships in
 - *Why did two LangGraph runs end with no diagnosis?* Each reply is a step, and a refused reply is a step too. In both runs one reply was refused early; all 8 tool calls were used by step 9; and the diagnosis on step 10 was refused because its hypothesis was over 1,000 characters. The step budget was spent, so the run stopped. Refused replies happened in all three loops (39 in 32 runs); these were the only two that came on the last step.
 - *Why "partly" on missing-deploys?* That case withholds the two tools that read docker, so the deploy list cannot be seen. The deploy that removes the dedupe lands mid-traffic, so the logs show the dedupe catching some copies and missing others. Without the deploy's time, each run left the mechanism open: a wrong key, a partial check, or a change it could not see. Each stated a low confidence, 0.55 or 0.6.
 - *What would fix the first one?* Keeping a step for a refused diagnosis, or naming the limit in the prompt's words. Both change the agent, so neither happens before the held-out freeze; after it, it is your call.
+
+## Week 8, item 5: the agent's fixes from the separate review (2026-11-29)
+
+Made in the chat that has not seen the note pasted with your hash, at the review chat's request; every one is its own commit (`DECISIONS.md`, 2026-11-29, "week 8, item 5").
+
+**What changed that you will see.**
+- `make approve` on a run of the multi-agent loop shows what came of its review, under the diagnosis: accepted; revised; OBJECTED TO, with the reviewer's problems and why; or not reviewed, and why. Before, a diagnosis the reviewer objected to looked like any other. run.json keeps it too, in the loop's summary.
+- A revision can no longer remove a named action. If the fixer's revision proposes a rollback but names no action, the diagnosis before it, which named one, is taken. This was the week 5 failure (a gate that planned nothing), coming back through the revision.
+
+**What to be ready to explain.**
+- Why a checked diagnosis must never be replaced by an unchecked one: the checks guard what reaches the gate. The revision is the roles' last call, so it can be checked but not sent back.
+- Why some findings were recorded, not fixed: a replay that reports "Not reproduced" when time decided a run's path is a false alarm, never a false pass, and no saved run hit it.
