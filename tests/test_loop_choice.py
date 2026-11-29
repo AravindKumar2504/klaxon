@@ -75,7 +75,7 @@ def test_a_suite_on_the_langgraph_loop_says_so_in_its_folder_its_file_each_run_a
     found = json.loads((suite_folder / evaluation.REPORT_JSON).read_text())
     assert [entry["loop_kind"] for entry in found["summary"]] == ["langgraph", "langgraph"]
     page = (suite_folder / evaluation.REPORT_MD).read_text()
-    assert page.count("| evaluation, week 6, LangGraph loop |") == 4  # each case's row, and each run's
+    assert page.count("| evaluation, version 2, LangGraph loop |") == 4  # each case's row, and each run's
 
 
 def test_a_suite_on_the_plain_loop_is_named_and_reported_as_before_and_records_its_loop(monkeypatch, tmp_path):
@@ -90,7 +90,7 @@ def test_a_suite_on_the_plain_loop_is_named_and_reported_as_before_and_records_i
     saved = json.loads((suite_folder / run["folder"] / fault_runs.RUN_FILE).read_text())
     assert saved["loop_kind"] == "plain" and "--loop" not in saved["rerun_command"]
     page = (suite_folder / evaluation.REPORT_MD).read_text()
-    assert "LangGraph" not in page and page.count("| evaluation, week 6 |") == 2
+    assert "LangGraph" not in page and page.count("| evaluation, version 2 |") == 2
 
 
 def test_a_suite_on_a_loop_that_cannot_run_here_is_refused_before_anything_is_touched(monkeypatch, tmp_path, capsys):
@@ -121,9 +121,11 @@ def test_the_report_never_counts_two_loops_in_one_row_and_puts_the_plain_loops_f
     found = evaluation.report([tmp_path])
     assert [row["loop_kind"] for row in found["runs"]] == ["langgraph", "plain"]  # in the folders' order
     entries = [(e["case"], e["mode"], e["loop_kind"], e["runs"]) for e in found["summary"]]
-    assert entries == [("false-alarm", "evaluation", "plain", 1), ("false-alarm", "evaluation", "langgraph", 1)]
+    version_1 = "evaluation, version 1"
+    assert entries == [("false-alarm", version_1, "plain", 1), ("false-alarm", version_1, "langgraph", 1)]
     page = evaluation.markdown(found)
-    assert "| false-alarm | evaluation | 1 ran" in page and "| false-alarm | evaluation, LangGraph loop | 1 ran" in page
+    assert "| false-alarm | evaluation, version 1 | 1 ran" in page
+    assert "| false-alarm | evaluation, version 1, LangGraph loop | 1 ran" in page
 
 
 def test_runs_saved_before_runs_named_their_loop_count_as_the_plain_loops():
@@ -133,7 +135,7 @@ def test_runs_saved_before_runs_named_their_loop_count_as_the_plain_loops():
 
 
 def test_a_mode_cell_names_the_loop_only_when_it_is_not_the_plain_one():
-    assert evaluation.mode_cell({"mode": "evaluation, week 6", "loop_kind": "plain"}) == "evaluation, week 6"
-    langgraph = {"mode": "evaluation, week 6", "loop_kind": "langgraph"}
-    assert evaluation.mode_cell(langgraph) == "evaluation, week 6, LangGraph loop"
-    assert evaluation.mode_cell({"mode": "gated, week 4", "loop_kind": "x|y"}) == "gated, week 4, x/y loop"
+    assert evaluation.mode_cell({"mode": "evaluation, version 2", "loop_kind": "plain"}) == "evaluation, version 2"
+    langgraph = {"mode": "evaluation, version 2", "loop_kind": "langgraph"}
+    assert evaluation.mode_cell(langgraph) == "evaluation, version 2, LangGraph loop"
+    assert evaluation.mode_cell({"mode": "gated", "loop_kind": "x|y"}) == "gated, x/y loop"
