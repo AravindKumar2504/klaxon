@@ -80,6 +80,10 @@ REVERSAL_KEYS = {"event_id", "type", "payment_id", "amount_cents", "keep", "reve
 NOT_COMMITTED = "inside its transaction, not committed yet"
 
 
+def _n(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
 class RepairRefused(RuntimeError):
     """A plan that cannot be applied or undone, or books that differ from it: nothing is written."""
 
@@ -395,7 +399,8 @@ def apply(
         after={name: found["passed"] for name, found in done["after"].items()},
     )
     terminal.write(
-        f"Applied: {len(done['reversed'])} postings reversed, {format_cents(plan['cents'])}, in one transaction."
+        f"Applied: {_n(len(done['reversed']), 'posting', 'postings')} reversed, {format_cents(plan['cents'])}, in one"
+        " transaction."
         " Invariants 1 to 3 passed after it.\n"
     )
     if _keep(folder, APPLIED, record, now, terminal, plan["id"]):
@@ -449,7 +454,8 @@ def render(plan: Mapping, folder: Path) -> str:
         " written yet.",
         f"Run: {_one_line(Path(folder).name, 200)}",
         f"It was made from the money check of {when}, and its SHA-256 is {plan['sha256']}.",
-        f"It reverses {plan['count']} postings, {format_cents(plan['cents'])}: each event the provider sent once keeps"
+        f"It reverses {_n(plan['count'], 'posting', 'postings')}, {format_cents(plan['cents'])}: each event the provider"
+        " sent once keeps"
         " its first posting.",
     ]
     for item in plan["reversals"]:
@@ -551,7 +557,8 @@ def undo(
         "\n".join(
             [
                 f"Undo repair plan {plan['id']}, applied at {_one_line(applied.get('applied_at'), 40)}.",
-                f"Each of its {len(applied['reversed'])} reversed postings is posted again, as a new posting with its"
+                f"Each of its {_n(len(applied['reversed']), 'reversed posting is', 'reversed postings are')} posted"
+                " again, as a new posting with its"
                 " own lines (a reversal cannot itself be reversed). The double postings come back: the books as they"
                 " were before the repair.",
                 "processed_events keeps the rows the repair added: those events are booked either way.",
@@ -580,7 +587,7 @@ def undo(
         return _refused(folder, "repair undo refused", why, now, terminal, plan["id"])
     postings = [[item["reverse"], item["posted_again"]] for item in done["posted_again"]]
     gate.log(folder, "repair undone", now, plan=plan["id"], committed=True, postings=postings)
-    terminal.write(f"Undone: {len(postings)} postings posted again, in one transaction.\n")
+    terminal.write(f"Undone: {_n(len(postings), 'posting', 'postings')} posted again, in one transaction.\n")
     record = {"label": UNDONE_LABEL, "plan": plan["id"], "undone_at": gate.utc(now()), "how": gate.TYPED} | done
     if _keep(folder, UNDONE, record, now, terminal, plan["id"]):
         terminal.write(f"Saved in {UNDONE}.\n")

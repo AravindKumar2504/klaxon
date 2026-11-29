@@ -44,6 +44,10 @@ PROVEN_BY = ("posted_exactly_once", "ledger_balanced", "matches_provider")  # in
 REASON = "a double posting: the provider sent this event once"
 
 
+def _n(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
 class Refused(ValueError):
     """No plan: what the money check found is not money booked twice, or it is too much for one plan."""
 
@@ -77,7 +81,7 @@ def reversals_from(report: MoneyReport) -> list[dict]:
     cents = sum(item["amount_cents"] for item in out)
     if len(out) > MAX_REVERSALS or cents > MAX_CENTS:
         raise Refused(
-            f"{len(out)} reversals, {format_cents(cents)}: more than one plan may hold"
+            f"{_n(len(out), 'reversal', 'reversals')}, {format_cents(cents)}: more than one plan may hold"
             f" ({MAX_REVERSALS} reversals, {format_cents(MAX_CENTS)})"
         )
     return out
@@ -184,7 +188,7 @@ def say(plan: Mapping) -> list[str]:
     """The plan, in the words verification's report uses."""
     if plan["refused"] is not None:
         return [f"No repair plan: {plan['refused']}."]
-    what = f"reverse {plan['count']} postings ({format_cents(plan['cents'])})"
+    what = f"reverse {_n(plan['count'], 'posting', 'postings')} ({format_cents(plan['cents'])})"
     if not plan["proven"]:
         failed = [name for name, found in plan["after_on_copy"].items() if not found["passed"]]
         return [f"A repair plan ({plan['id']}) to {what} is NOT proven: on the copy, {', '.join(failed)} still failed."]

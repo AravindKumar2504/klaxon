@@ -640,7 +640,8 @@ def repair_sentence(planned: Mapping) -> str:
     """What the repair proof made of the money left wrong (week 9, item 1), in a sentence for the run's label."""
     if planned.get("id") is None:
         return f"Code made no repair plan: {clean_text(str(planned.get('refused')), 300)}."
-    what = f"a repair of the money booked twice ({planned['id']}, {planned['count']} reversals)"
+    count = planned["count"]
+    what = f"a repair of the money booked twice ({planned['id']}, {count} {'reversal' if count == 1 else 'reversals'})"
     if planned.get("proven"):
         return f"Code then planned {what} and proved it on a copy of the ledger; nothing was written."
     return f"Code then planned {what}, and it is not proven on a copy of the ledger; nothing was written."
