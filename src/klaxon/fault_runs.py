@@ -171,8 +171,9 @@ class Gated:
     command builds the real ones (klaxon_parts); tests replace each."""
 
     read_money: Callable[[], verify.Reading]  # the money check, read once a plan is made, right before its request
-    # plan, ask, wait for make approve, run if approved; the third argument is called right before the request
-    act: Callable[[Alert, Diagnosis, Callable[[], None]], gate.Outcome]
+    # plan, ask, wait for make approve, run if approved; the third argument is called right before the request, and the
+    # fourth is what came of the multi-agent loop's review (week 8, item 5), for the request; None on the single loops
+    act: Callable[[Alert, Diagnosis, Callable[[], None], dict | None], gate.Outcome]
     decided: Callable[[], dict | None]  # the decision the run took, and whether make approve wrote it
     verify_action: Callable[[Callable[[], alerts.Evaluation]], verify.Verification]  # given the rules, fresh
     propose_undo: Callable[[gate.Outcome, verify.Verification], gate.Outcome]
@@ -297,7 +298,8 @@ def run(
                 record.comparison = grading.compare(graded, record.loop["diagnosis"])
                 record.stopped = f"the loop stopped: {result.reason}"
                 if gated is not None and result.diagnosis is not None:  # the fault stays in place while Klaxon acts
-                    _act(result.diagnosis, alert, gated, record, since, stack.alerting, lambda: evaluate("verify"))
+                    rules = lambda: evaluate("verify")  # noqa: E731
+                    _act(result.diagnosis, alert, gated, record, since, stack.alerting, rules, result.review)
         finally:
             if gated is not None:
                 marks["clearing"] = _last_seq(gated)
@@ -326,6 +328,7 @@ def _act(
     since: Callable[[], float],
     alerting: alerts.Alerting,
     rules: Callable[[], alerts.Evaluation],
+    review: dict | None = None,
 ) -> None:
     """Klaxon's part after its diagnosis: the gate (which asks only for a named action it could plan), verification
     of an action that ran, and an undo proposed when verification failed."""
@@ -336,7 +339,7 @@ def _act(
 
     record.timings["gate_began_at"] = since()
     try:
-        outcome = gated.act(alert, diagnosis, at_request)  # waits here, up to 10 minutes, for make approve
+        outcome = gated.act(alert, diagnosis, at_request, review)  # waits here, up to 10 minutes, for make approve
     finally:
         gated.stop_clock()  # the damage clock reads only while the request waits
     record.timings["gate_ended_at"] = since()
@@ -443,6 +446,8 @@ def summary(result: RunResult) -> dict:
     }
     if result.sent_back:  # only then (week 6): a run no check sent back is saved as before
         found["sent_back"] = list(result.sent_back)
+    if result.review is not None:  # the multi-agent loop's (week 8, item 5): a single loop's run is saved as before
+        found["review"] = result.review
     return found
 
 
@@ -936,7 +941,9 @@ def klaxon_parts(folder: Path, deployer: Deployer) -> Gated:
     read_money, stop_clock = damage_parts(folder)
     return Gated(
         read_money=read_money,
-        act=lambda alert, diagnosis, asking: gate.act(folder, diagnosis, deployer, asdict(alert), before_asking=asking),
+        act=lambda alert, diagnosis, asking, review=None: gate.act(
+            folder, diagnosis, deployer, asdict(alert), before_asking=asking, review=review
+        ),
         decided=lambda: gate.decided(folder),
         verify_action=lambda rules: verify.verify(rules, plan_repair=planner),
         propose_undo=propose_undo,
@@ -968,7 +975,9 @@ def kind_parts(folder: Path) -> Gated:
     read_money, stop_clock = damage_parts(folder)  # the money check reads the cluster's ports, as on Compose
     return Gated(
         read_money=read_money,
-        act=lambda alert, diagnosis, asking: gate.act(folder, diagnosis, deployer, asdict(alert), before_asking=asking),
+        act=lambda alert, diagnosis, asking, review=None: gate.act(
+            folder, diagnosis, deployer, asdict(alert), before_asking=asking, review=review
+        ),
         decided=lambda: gate.decided(folder),
         verify_action=verify_action,
         propose_undo=propose_undo,

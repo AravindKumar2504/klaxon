@@ -268,7 +268,7 @@ def dry_gate(
     then code plans the action it names, and nobody is asked (gate.plan_only). Nothing runs, so there is nothing to
     verify or undo: those two parts refuse, and are never reached."""
 
-    def act(alert: Alert, diagnosis: object, asking: Callable[[], None]) -> gate.Outcome:
+    def act(alert: Alert, diagnosis: object, asking: Callable[[], None], review: dict | None = None) -> gate.Outcome:
         damage["at_diagnosis"] = read_money().to_dict()
         return gate.plan_only(folder, diagnosis, deployer)
 
