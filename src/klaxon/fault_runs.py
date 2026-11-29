@@ -18,7 +18,9 @@ the investigating, the asking and the acting. One run, live (week 3's steps, the
    rollback_deploy, which its diagnosis may name; it runs none.
    6a. If the diagnosis names it, the money check is read (the damage at the request), and the approval gate
        (klaxon.agent.gate) plans it, saves a request and waits, 10 minutes at most, for `make approve` in Aravind's
-       own terminal. Only an approved plan runs.
+       own terminal. Only an approved plan runs. While it waits, the damage clock (klaxon.checks.damage_clock, week
+       9) reads the money every 15 s, from that reading at the request, into the folder's damage-clock.jsonl, and
+       make approve shows it; it stops once the request is decided.
    6b. After an action that ran, code verifies it (klaxon.agent.verify): health, and the money right after the
        action (the damage at the action) and a minute later (the damage after it). When it passed and the later
        check still found damage, the repair proof (klaxon.checks.repair, week 9) plans from that check: the plan,
@@ -83,8 +85,8 @@ from klaxon.agent.mcp_client import McpClient, McpError
 from klaxon.agent.model import ModelError
 from klaxon.agent.tools import PLATFORM_VARIABLE, clean_text
 from klaxon.agent.trace import read_trace
-from klaxon.checks import live, repair
-from klaxon.checks.money import format_cents
+from klaxon.checks import damage_clock, live, repair
+from klaxon.checks.money import MoneyReport, format_cents
 from klaxon.patient import cluster
 from klaxon.patient.deploys import Deploy, Deployer
 from klaxon.patient.stack import REPO, StackError
@@ -174,6 +176,8 @@ class Gated:
     verify_action: Callable[[Callable[[], alerts.Evaluation]], verify.Verification]  # given the rules, fresh
     propose_undo: Callable[[gate.Outcome, verify.Verification], gate.Outcome]
     deploys: Callable[[], list[Deploy]]  # the deploy log, oldest first
+    # Week 9, item 2: stops the damage clock, which read_money starts at the request; called once the gate is done.
+    stop_clock: Callable[[], None] = lambda: None
 
 
 @dataclass
@@ -330,7 +334,10 @@ def _act(
         record.damage["at_request"] = gated.read_money().to_dict() | {"began": began, "took": round(since() - began, 1)}
 
     record.timings["gate_began_at"] = since()
-    outcome = gated.act(alert, diagnosis, at_request)  # waits here, up to 10 minutes, for make approve
+    try:
+        outcome = gated.act(alert, diagnosis, at_request)  # waits here, up to 10 minutes, for make approve
+    finally:
+        gated.stop_clock()  # the damage clock reads only while the request waits
     record.timings["gate_ended_at"] = since()
     try:
         decided = gated.decided() if outcome.request_id else None
@@ -876,6 +883,49 @@ def repair_planner(
     return planned
 
 
+def read_with_report(
+    check: Callable[..., live.LiveCheck] = live.check_live,
+    timeout: float = alerts.MONEY_SETTLE_SECONDS,
+    now: Callable[[], float] = time.time,
+) -> tuple[verify.Reading, MoneyReport | None]:
+    """One money check, as verification reads it (verify.read), and its report when it gave a verdict: the damage
+    clock measures from the report. Never raises."""
+    seen: list[live.LiveCheck] = []
+
+    def kept(wait: bool, timeout_seconds: float) -> live.LiveCheck:
+        seen.append(check(wait=wait, timeout_seconds=timeout_seconds))
+        return seen[-1]
+
+    found = verify.read(kept, timeout, now)
+    return found, (seen[-1].report if seen and found.outcome in damage_clock.RAN else None)
+
+
+def damage_parts(
+    folder: Path,
+    check: Callable[..., live.LiveCheck] = live.check_live,
+    now: Callable[[], float] = time.time,
+    every: float = damage_clock.EVERY_SECONDS,
+) -> tuple[Callable[[], verify.Reading], Callable[[], None]]:
+    """The money read at the request, which starts the damage clock (week 9, item 2) with that same reading, and the
+    clock's stop. The clock reads on every `every` seconds, into the folder, until the request is decided."""
+
+    def reading() -> dict:
+        found, report = read_with_report(check, alerts.MONEY_SETTLE_SECONDS, now)
+        return damage_clock.entry(found.at_utc, found.outcome, found.why, report)
+
+    clock = damage_clock.Clock(folder, reading, decided=lambda: (Path(folder) / gate.DECISION).exists(), every=every)
+
+    def read_money() -> verify.Reading:
+        found, report = read_with_report(check, alerts.MONEY_SETTLE_SECONDS, now)
+        try:
+            clock.start(damage_clock.entry(found.at_utc, found.outcome, found.why, report))
+        except Exception:  # a clock that cannot start (a write that fails): the run goes on, as it did before it
+            pass
+        return found
+
+    return read_money, clock.stop
+
+
 def klaxon_parts(folder: Path, deployer: Deployer) -> Gated:
     """The real gate, verification and undo, for one run's folder, on this Mac's stack. deployer: the faults' own
     (klaxon.faults.LocalStack), so a fault's deploys and Klaxon's share one deploy log, and one lock."""
@@ -884,13 +934,15 @@ def klaxon_parts(folder: Path, deployer: Deployer) -> Gated:
         return gate.propose_undo(folder, outcome, deployer, "the verification failed: " + " ".join(found.said))
 
     planner = repair_planner(folder)
+    read_money, stop_clock = damage_parts(folder)
     return Gated(
-        read_money=lambda: verify.read(live.check_live, alerts.MONEY_SETTLE_SECONDS),
+        read_money=read_money,
         act=lambda alert, diagnosis, asking: gate.act(folder, diagnosis, deployer, asdict(alert), before_asking=asking),
         decided=lambda: gate.decided(folder),
         verify_action=lambda rules: verify.verify(rules, plan_repair=planner),
         propose_undo=propose_undo,
         deploys=deployer.log.records,
+        stop_clock=stop_clock,
     )
 
 
@@ -914,13 +966,15 @@ def kind_parts(folder: Path) -> Gated:
     def propose_undo(outcome: gate.Outcome, found: verify.Verification) -> gate.Outcome:
         return gate.propose_undo(folder, outcome, deployer, "the verification failed: " + " ".join(found.said))
 
+    read_money, stop_clock = damage_parts(folder)  # the money check reads the cluster's ports, as on Compose
     return Gated(
-        read_money=lambda: verify.read(live.check_live, alerts.MONEY_SETTLE_SECONDS),
+        read_money=read_money,
         act=lambda alert, diagnosis, asking: gate.act(folder, diagnosis, deployer, asdict(alert), before_asking=asking),
         decided=lambda: gate.decided(folder),
         verify_action=verify_action,
         propose_undo=propose_undo,
         deploys=deployer.log.records,
+        stop_clock=stop_clock,
     )
 
 
