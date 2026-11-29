@@ -96,9 +96,20 @@ ROLLBACK = catalog.ROLLBACK_DEPLOY.name
 # review of week 5 (2026-11-09): the false alarm's warm-up, the line in rollback_deploy's description, and the loop's
 # check. The report never counts two versions in one row, and each version's runs have a folder of their own.
 VERSION = 2
-MODES = {1: "evaluation", 2: "evaluation, week 6"}
+# A run's mode, as the report names it: how it ran and, for an evaluation run, the evaluation's version, never the week
+# that built it (known gap 16 (g); week 8, item 3: week 7's live run read "gated, week 4"). The modes, and so the rows,
+# are the ones they were; only their names changed. A report saved before keeps the names it was written with.
+FAULT_MODES = ("diagnosis only", "gated")  # make investigate-fault's runs: week 3's, then gated ones since week 4
 # Week 6, item 5: a fault run on kind never shares a row with a Compose run (the review's finding 8).
-KIND_MODES = ("diagnosis only, week 6, on kind", "gated, week 6, on kind")
+KIND_MODES = ("diagnosis only, on kind", "gated, on kind")
+
+
+def evaluation_mode(version: object) -> str:
+    """An evaluation run's mode: the version its run.json records (week 5's runs record none: version 1)."""
+    return f"evaluation, version {version}"
+
+
+MODES = {version: evaluation_mode(version) for version in range(1, VERSION + 1)}
 # Where a suite goes: week 8's comparison. Week 5's runs are in evidence/week5/, week 6's in evidence/week6/.
 EVIDENCE = REPO / "evidence" / "week8"
 # Before the false alarm's quiet readings: 5 minutes of traffic (Aravind's choice, 2026-11-09; week 5: 60 s, so the
@@ -641,13 +652,12 @@ def fresh_stack() -> None:
 
 def _mode(saved: Mapping) -> str:
     if saved.get("case") is not None:
-        version = saved.get("evaluation_version", 1)  # week 5's runs say nothing of it
-        return MODES.get(version, f"evaluation, version {version}")
+        return evaluation_mode(saved.get("evaluation_version", 1))  # week 5's runs say nothing of it
     if saved.get("rehearsal"):
         return "rehearsal"
     if saved.get("platform") == "kind":
         return KIND_MODES[1] if saved.get("gated") else KIND_MODES[0]
-    return "gated, week 4" if saved.get("gated") else "diagnosis only, week 3"
+    return FAULT_MODES[1] if saved.get("gated") else FAULT_MODES[0]
 
 
 def usage(folder: Path) -> dict:
@@ -897,7 +907,7 @@ def summarize(rows: Sequence[Mapping]) -> list[dict]:
                 "cost_usd": round(sum(row["cost_usd"] for row in group), 4),
             }
         )
-    order, modes = list(CASES), ["diagnosis only, week 3", "gated, week 4", *KIND_MODES, *MODES.values()]
+    order, modes = list(CASES), [*FAULT_MODES, *KIND_MODES, *MODES.values()]
     out.sort(
         key=lambda e: (
             e["model"],

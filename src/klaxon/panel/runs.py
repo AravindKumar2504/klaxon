@@ -26,8 +26,10 @@ GRADERS = ("verdict", "rubric", "fix_fits", "judge", "judge_fix_fits", "judge_wh
 PLATFORM_NAMES = {"compose": "Docker Compose", "kind": "kind (Kubernetes in Docker)"}
 NO_RUN_FILE = f"it holds no {fault_runs.RUN_FILE}, only its trace and recordings, so make eval-report leaves it out"
 PHASES = ("Alert", "Investigate", "Diagnose", "Approve", "Act", "Verify", "Postmortem")
-# The make eval-report folders the evaluation page offers: each week's, and kind's apart, as the docs name them.
-REPORT_FOLDERS = ("week3", "week4", "week5", "week6", "week6/kind")
+# The make eval-report folders the evaluation page offers: each week's, and kind's apart, as the docs name them. Weeks 7
+# and 8 since week 8, item 3 (known gap 16 (g)). Not week8/openhands: OpenHands ran on a local model, for CSYE 7374
+# only, so its runs stay out of this page's numbers (make eval-report RUNS=evidence/week8/openhands reports them).
+REPORT_FOLDERS = ("week3", "week4", "week5", "week6", "week6/kind", "week7", "week8")
 # The live view (week 7, item 2): a run with no run.json yet, whose folder changed this recently, is still going.
 LIVE_MINUTES = 30
 # The gate's events that say how an approved action ended (klaxon.agent.gate.log): till one comes, the page follows.
