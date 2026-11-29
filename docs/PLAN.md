@@ -88,7 +88,7 @@ If CSYE 7374's final comes before about Dec 12, the held-out faults run on Dec 6
 
 Week 8's leftovers ride along: item 3's error analysis, with the statistics, by Wed Dec 2; its mode labels and the panel's week 7 and 8 folders; item 5's separate review (the Go code included) and the full mutation list on CI, before Thu Dec 3. Fault 5's gated run moves to Sat Dec 5.
 
-Decided on 2026-11-29 (Aravind, "Yes, move them"): Terraform is cut, and the public write-up, the demo video and the resume bullets move after Dec 4, with no date set yet. That changes his rule of 2026-11-06 (everything by Dec 4) for those four. Still his call: week 9's admission policy and Pod Security check on kind, and the Kafka signature forwarding.
+Decided on 2026-11-29 (Aravind, "Yes, move them"): Terraform is cut, and the public write-up, the demo video and the resume bullets move after Dec 4, with no date set yet. That changes his rule of 2026-11-06 (everything by Dec 4) for those four. Later the same day ("yes, move them"), week 9's admission policy and Pod Security check on kind, and the Kafka signature forwarding, moved after Dec 4 too, with no date set. Each changes the stack, so neither runs while the held-out faults do.
 
 ## Course requirements this must satisfy
 
