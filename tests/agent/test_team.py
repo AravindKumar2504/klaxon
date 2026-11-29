@@ -832,3 +832,15 @@ def test_a_run_with_no_diagnosis_or_on_a_single_loop_carries_no_review(tmp_path)
     model = ScriptedModel([tool(), diagnose("c1")])
     plain = loop.investigate(ALERT, model, Served().client, tmp_path / "plain.jsonl", loop.Budgets())
     assert plain.reason == "diagnosed" and plain.review is None
+
+
+def test_time_used_up_in_the_investigators_steps_stops_the_run_on_the_runs_time(tmp_path):
+    clock = Clock()
+
+    def slow_and_invalid(system, turns):
+        clock.now += 600
+        return "not json"
+
+    result, model, _, trace = investigate(tmp_path, [triage(), slow_and_invalid, report("c1")], clock=clock)
+    assert (result.reason, len(model.calls)) == ("time_budget", 2)  # the budgets, checked before its next step
+    assert result.detail == trace[-1]["detail"] == "all 600 s of the run are used"
