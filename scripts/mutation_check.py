@@ -4415,7 +4415,7 @@ MUTANTS = [
      '    proven = all(after[name]["passed"] for name in PROVEN_BY)',
      '    proven = any(after[name]["passed"] for name in PROVEN_BY)', False),
     ("repair: a refusal loses its reason", E8 + "checks/repair.py",
-     '        return plan | {"refused": str(exc)}', "        return plan", False),
+     "        return not_made(report, str(exc))", '        return not_made(report, "")', False),
     ("repair: the digest leaves out the cutoff", E8 + "checks/repair.py",
      '    body = json.dumps({"cutoff": cutoff, "reversals": list(reversals)}',
      '    body = json.dumps({"reversals": list(reversals)}', False),

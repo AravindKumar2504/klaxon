@@ -225,3 +225,62 @@ def test_a_plan_is_saved_once(tmp_path):
     assert path.name == repair.PLAN_FILE and json.loads(path.read_text()) == plan
     with pytest.raises(FileExistsError):
         repair.save(tmp_path, plan)
+
+
+def test_no_plan_made_has_a_plans_shape_and_says_why():
+    result = naive_run()
+    made = repair.not_made(result.report, "the repair proof could not run (OSError)")
+    plan = repair.make_plan(result.report, result.ledger.conn, result.provider)
+    assert set(made) == set(plan) and (made["before"], made["cutoff"]) == (plan["before"], plan["cutoff"])
+    assert (made["id"], made["sha256"], made["proven"], made["reversals"]) == (None, None, False, [])
+    assert repair.say(made) == ["No repair plan: the repair proof could not run (OSError)."]
+
+
+class Snapshot:
+    """psycopg.connect, made up: the first piece's SQLite ledger behind it, and how each query was asked."""
+
+    def __init__(self, ledger):
+        self.ledger, self.dsn, self.queries, self.closed = ledger, None, [], False
+        self.isolation_level = self.read_only = None
+
+    def __call__(self, dsn, connect_timeout):
+        self.dsn = dsn
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.closed = True
+
+    def execute(self, query):
+        self.queries.append((self.isolation_level, self.read_only))
+        return self.ledger.conn.execute(query)
+
+
+def live_check(result):
+    return repair.live.LiveCheck(None, None, result.provider, result.report)
+
+
+def test_on_the_stack_the_copy_is_read_as_klaxon_readonly_in_one_read_only_snapshot(monkeypatch):
+    result = naive_run()
+    snapshot = Snapshot(result.ledger)
+    monkeypatch.setattr(repair.psycopg, "connect", snapshot)
+    plan = repair.plan_live(live_check(result))
+    assert plan["proven"] is True and plan["count"] == 1
+    assert snapshot.dsn == repair.live.READONLY_DSN and "klaxon_readonly" in snapshot.dsn and snapshot.closed
+    # both of the copy's reads, and every query of the proof, in a REPEATABLE READ snapshot that writes nothing
+    assert len(snapshot.queries) >= 2
+    assert set(snapshot.queries) == {(repair.psycopg.IsolationLevel.REPEATABLE_READ, True)}
+
+
+def test_on_the_stack_a_ledger_elsewhere_or_no_provider_records_means_no_proof(monkeypatch):
+    result = naive_run()
+    snapshot = Snapshot(result.ledger)
+    monkeypatch.setattr(repair.psycopg, "connect", snapshot)
+    with pytest.raises(ValueError, match="this Mac"):
+        repair.plan_live(live_check(result), readonly_dsn="postgresql://klaxon_readonly:x@db.example.com:5432/klaxon")
+    gone = repair.live.LiveCheck(None, None, None, result.report)
+    plan = repair.plan_live(gone)
+    assert plan["refused"] == "the money check kept no provider records to prove a plan against"
+    assert snapshot.dsn is None  # neither one connected

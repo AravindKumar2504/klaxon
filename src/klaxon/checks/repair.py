@@ -17,7 +17,9 @@ carries a SHA-256 over them and the cutoff, so a command that applies it can che
 the books still hold exactly these double postings, and refuse otherwise.
 
 When to plan is verification's call: after an action it passed, from its later money check, once that check settled
-(week 9). The model is not called, and sees none of it.
+(week 9). The model is not called, and sees none of it. On the stack, plan_live reads the ledger again for the copy,
+through the read-only role, in one snapshot: traffic may still flow, and two reads at different moments could hold a
+line whose posting the copy lacks.
 """
 
 from __future__ import annotations
@@ -28,6 +30,9 @@ import sqlite3
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+import psycopg
+
+from klaxon.checks import live
 from klaxon.checks.money import MoneyReport, ProviderRecords, SqlConnection, check_money, format_cents
 from klaxon.patient.ledger import Ledger
 
@@ -120,10 +125,9 @@ def digest(cutoff: int | None, reversals: Sequence[Mapping]) -> str:
     return hashlib.sha256(body.encode()).hexdigest()
 
 
-def make_plan(report: MoneyReport, source: SqlConnection, provider: ProviderRecords) -> dict:
-    """A repair plan for the double postings report found, proven on a copy of source, or the reason there is none.
-    report must come from source and provider, at report.cutoff."""
-    plan: dict = {
+def not_made(report: MoneyReport, why: str) -> dict:
+    """What there is when no plan was made: the plan's shape, with why."""
+    return {
         "label": LABEL,
         "id": None,
         "sha256": None,
@@ -134,19 +138,25 @@ def make_plan(report: MoneyReport, source: SqlConnection, provider: ProviderReco
         "cents": 0,
         "after_on_copy": None,
         "proven": False,
-        "refused": None,
+        "refused": why,
     }
+
+
+def make_plan(report: MoneyReport, source: SqlConnection, provider: ProviderRecords) -> dict:
+    """A repair plan for the double postings report found, proven on a copy of source, or the reason there is none.
+    report must come from source and provider, at report.cutoff."""
     try:
         reversals = reversals_from(report)
     except Refused as exc:
-        return plan | {"refused": str(exc)}
+        return not_made(report, str(exc))
     sha = digest(report.cutoff, reversals)
-    plan |= {
+    plan = not_made(report, "") | {
         "id": f"p-{sha[:4]}",
         "sha256": sha,
         "reversals": reversals,
         "count": len(reversals),
         "cents": sum(item["amount_cents"] for item in reversals),
+        "refused": None,
     }
     try:
         after = prove(reversals, source, provider, report.cutoff)
@@ -154,6 +164,20 @@ def make_plan(report: MoneyReport, source: SqlConnection, provider: ProviderReco
         return plan | {"refused": f"the copy could not take the reversals ({type(exc).__name__}: {exc})"}
     proven = all(after[name]["passed"] for name in PROVEN_BY)
     return plan | {"after_on_copy": after, "proven": proven}
+
+
+def plan_live(result: live.LiveCheck, readonly_dsn: str = live.READONLY_DSN) -> dict:
+    """make_plan for a money check of the live stack (klaxon.checks.live.check_live): the ledger read again for the
+    copy, as klaxon_readonly, in one snapshot, and judged against that check's own provider records and cutoff. A
+    posting made since that check, of an event up to its cutoff, leaves the plan not proven; one of a newer event is
+    left for the next check, as in the money check. Raises when the ledger cannot be read."""
+    if result.provider is None:
+        return not_made(result.report, "the money check kept no provider records to prove a plan against")
+    live.require_local_sources(readonly_dsn=readonly_dsn)  # this Mac only, as the money check itself
+    with psycopg.connect(readonly_dsn, connect_timeout=5) as conn:
+        conn.isolation_level = psycopg.IsolationLevel.REPEATABLE_READ  # one snapshot for both of the copy's reads
+        conn.read_only = True
+        return make_plan(result.report, conn, result.provider)
 
 
 def say(plan: Mapping) -> list[str]:
