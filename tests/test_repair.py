@@ -142,7 +142,7 @@ def test_no_plan_above_the_caps(monkeypatch):
     (item,) = doubled(result.report)
     monkeypatch.setattr(repair, "MAX_REVERSALS", 0)
     plan = repair.make_plan(result.report, result.ledger.conn, result.provider)
-    assert plan["refused"].startswith("1 reversals,") and "more than one plan may hold (0 reversals" in plan["refused"]
+    assert plan["refused"].startswith("1 reversal,") and "more than one plan may hold (0 reversals" in plan["refused"]
     monkeypatch.setattr(repair, "MAX_REVERSALS", 200)
     monkeypatch.setattr(repair, "MAX_CENTS", item["amount_cents"] - 1)
     assert repair.make_plan(result.report, result.ledger.conn, result.provider)["refused"] is not None
@@ -161,7 +161,7 @@ def test_a_plan_made_on_older_books_is_not_proven():
     assert plan["refused"] is None and plan["proven"] is False
     assert plan["after_on_copy"]["posted_exactly_once"]["passed"] is False
     assert repair.say(plan) == [
-        f"A repair plan ({plan['id']}) to reverse 1 postings ({duplicate_webhook.format_cents(plan['cents'])})"
+        f"A repair plan ({plan['id']}) to reverse 1 posting ({duplicate_webhook.format_cents(plan['cents'])})"
         " is NOT proven: on the copy, posted_exactly_once, matches_provider still failed."
     ]
 
@@ -211,7 +211,7 @@ def test_say_a_proven_plan_and_a_refusal():
     result = naive_run()
     plan = repair.make_plan(result.report, result.ledger.conn, result.provider)
     lines = repair.say(plan)
-    assert lines[0].startswith(f"A repair plan ({plan['id']}), proven on a copy of the ledger: reverse 1 postings (")
+    assert lines[0].startswith(f"A repair plan ({plan['id']}), proven on a copy of the ledger: reverse 1 posting (")
     assert lines[1] == "Applying it is a person's call."
     assert repair.say({"refused": "invariant 1 passed: no event is counted more than once"}) == [
         "No repair plan: invariant 1 passed: no event is counted more than once."
@@ -284,3 +284,39 @@ def test_on_the_stack_a_ledger_elsewhere_or_no_provider_records_means_no_proof(m
     plan = repair.plan_live(gone)
     assert plan["refused"] == "the money check kept no provider records to prove a plan against"
     assert snapshot.dsn is None  # neither one connected
+
+
+def overcharge(times=100):
+    """Invariant 4's finding for fault 4's kind of damage: a payment charged `times` its amount, booked once."""
+    return {
+        "payment_id": "pmt_000001",
+        "status": "succeeded",
+        "amount_cents": 500,
+        "provider_payment_id": "ch_1",
+        "provider_charges": [{"id": "ch_1", "amount_cents": 500 * times}],
+        "problem": "amount differs",
+    }
+
+
+@pytest.mark.parametrize(
+    "failed, why",
+    [
+        ({"payments_match_provider": [overcharge()]}, "invariant 1 passed"),  # fault 4: the money-unit bug
+        ({"payments_match_provider": [overcharge(1) | {"problem": "charged twice"}]}, "invariant 1 passed"),
+        ({"refunds_match_provider": [{"refund_id": "rfd_000001", "problem": "refunded twice"}]}, "invariant 1 passed"),
+        ({"ledger_balanced": [{"transaction_id": 9, "lines": 1}]}, "invariant 1 passed"),
+    ],
+)
+def test_a_plan_is_made_only_for_fault_1s_kind_of_damage(failed, why):
+    """Fault 1's kind (events the provider sent once, booked twice) gets a plan proven on a copy (the tests above).
+    Every other kind the money check can find gets none, and the proof says why: a person repairs it."""
+    from klaxon.checks.money import InvariantResult, MoneyReport
+
+    names = ("posted_exactly_once", "ledger_balanced", "matches_provider", "payments_match_provider")
+    invariants = [InvariantResult(n, n not in failed, "made up", list(failed.get(n, []))) for n in names]
+    if "refunds_match_provider" in failed:
+        invariants.append(InvariantResult("refunds_match_provider", False, "made up", failed["refunds_match_provider"]))
+    plan = repair.make_plan(MoneyReport(False, 0, 0, 0, invariants), sqlite3.connect(":memory:"), None)
+    assert plan["id"] is None and plan["proven"] is False and plan["refused"].startswith(why)
+    result = naive_run()  # and fault 1's kind, for contrast: a plan, proven
+    assert repair.make_plan(result.report, result.ledger.conn, result.provider)["proven"] is True

@@ -871,7 +871,7 @@ def test_a_passed_verification_with_old_damage_asks_for_a_repair_plan_from_its_l
     [later] = planner.calls  # once, with the later check itself: its report, provider records and cutoff
     assert later.cutoff == LATE and not later.report.passed
     assert found.said[-2:] == (
-        "A repair plan (p-ab12), proven on a copy of the ledger: reverse 1 postings ($25.00). On the copy, every event"
+        "A repair plan (p-ab12), proven on a copy of the ledger: reverse 1 posting ($25.00). On the copy, every event"
         " is posted exactly once, the ledger is balanced, and it matches the provider. Nothing was written.",
         "Applying it is a person's call.",
     )
@@ -942,7 +942,7 @@ def test_a_plan_that_repairs_the_ledger_only_says_what_stays_a_persons():
     found = verified_with(
         Planner(unproven), check(BOUNDARY, Records([old]), **failed), check(LATE, Records([old]), **failed)
     )
-    assert found.said[-1].startswith("A repair plan (p-ab12) to reverse 1 postings ($25.00) is NOT proven")
+    assert found.said[-1].startswith("A repair plan (p-ab12) to reverse 1 posting ($25.00) is NOT proven")
 
 
 def test_with_the_first_pieces_own_ledger_verification_gets_a_plan_proven_on_a_copy():

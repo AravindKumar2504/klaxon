@@ -1980,11 +1980,11 @@ def test_the_gated_command_saves_and_logs_the_repair_plan_its_verification_made(
         "why": None,
     }
     assert (
-        f"Code then planned a repair of the money booked twice ({plan['id']}, 1 reversals) and proved it on a copy of"
+        f"Code then planned a repair of the money booked twice ({plan['id']}, 1 reversal) and proved it on a copy of"
         " the ledger; nothing was written."
     ) in saved["label"]
     out = capsys.readouterr().out
-    assert f"  A repair plan ({plan['id']}), proven on a copy of the ledger: reverse 1 postings (" in out
+    assert f"  A repair plan ({plan['id']}), proven on a copy of the ledger: reverse 1 posting (" in out
     assert "To review and apply it, in your own terminal: make repair-apply RUN=<the run's folder>" in out
 
 
@@ -2049,11 +2049,11 @@ def test_the_real_parts_give_verification_the_runs_repair_proof(monkeypatch, tmp
 def test_the_repair_sentence_says_a_proven_plan_an_unproven_one_and_none():
     plan = proven_plan()
     assert fault_runs.repair_sentence(plan) == (
-        f"Code then planned a repair of the money booked twice ({plan['id']}, 1 reversals) and proved it on a copy of"
+        f"Code then planned a repair of the money booked twice ({plan['id']}, 1 reversal) and proved it on a copy of"
         " the ledger; nothing was written."
     )
     assert fault_runs.repair_sentence(plan | {"proven": False}) == (
-        f"Code then planned a repair of the money booked twice ({plan['id']}, 1 reversals), and it is not proven on a"
+        f"Code then planned a repair of the money booked twice ({plan['id']}, 1 reversal), and it is not proven on a"
         " copy of the ledger; nothing was written."
     )
     assert fault_runs.repair_sentence({"id": None, "refused": "invariant 1 passed"}) == (
@@ -2080,7 +2080,8 @@ def test_the_gated_command_starts_the_damage_clock_at_the_request_and_make_appro
     at_request = saved["damage"]["at_request"]
     assert (first["seq"], first["at_utc"], first["outcome"]) == (0, at_request["at_utc"], at_request["outcome"])
     assert first["measures"]["counted_twice"] == {"events": 1, "cents": 2_500}  # the same check's report
-    approved = next(json.loads(line) for line in (folder / gate.LOG).read_text().splitlines() if '"approved"' in line)
+    lines = [json.loads(line) for line in (folder / gate.LOG).read_text().splitlines()]
+    [approved] = [line for line in lines if line["event"] == "approved"]
     assert approved["damage_shown"]["seq"] == 0 and approved["damage_shown"]["measures"] == first["measures"]
     assert gate.read_request(folder)["sha256"] == gate.request_sha256(gate.read_request(folder))
     assert "damage-clock" not in [thread.name for thread in threading.enumerate()]  # stopped with the gate
