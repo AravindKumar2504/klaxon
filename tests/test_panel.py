@@ -277,8 +277,21 @@ def test_the_default_evaluation_page_holds_the_kind_runs(client):
     # Finding 2: run_folders marked week6/kind seen when it read week6, so a later week6/kind was skipped.
     text = html.unescape(client.get("/evaluation").text)
     found = evaluation.report([EVIDENCE / name for name in runs.REPORT_FOLDERS])
-    assert "gated, week 6, on kind" in text  # (week5/kind, which holds no run, is rightly left out, and said)
-    assert sum(1 for row in found["runs"] if row["mode"] == "gated, week 6, on kind") == 4
+    assert "gated, on kind" in text  # (week5/kind, which holds no run, is rightly left out, and said)
+    assert sum(1 for row in found["runs"] if row["mode"] == "gated, on kind") == 4
+    for line in (line for line in evaluation.markdown(found).splitlines() if line.startswith("In all:")):
+        assert line in text
+
+
+def test_the_evaluation_page_offers_weeks_7_and_8_and_leaves_out_openhands(client):
+    # Week 8, item 3 (known gap 16 (g)): the page offered weeks 3 to 6 and kind's, chosen before week 7's run existed.
+    # OpenHands ran on a local model, for CSYE 7374 only: its folder is not offered, and week8 does not reach into it.
+    assert runs.REPORT_FOLDERS[-2:] == ("week7", "week8") and "week8/openhands" not in runs.REPORT_FOLDERS
+    text = html.unescape(client.get("/evaluation", params={"from": ["week7", "week8"]}).text)
+    found = evaluation.report([EVIDENCE / "week7", EVIDENCE / "week8"])
+    assert {"gated", "evaluation, version 2"} <= {row["mode"] for row in found["runs"]}
+    assert not [row for row in found["runs"] if row["loop_kind"] == "openhands"]
+    assert "evaluation, version 2, multi-agent loop" in text
     for line in (line for line in evaluation.markdown(found).splitlines() if line.startswith("In all:")):
         assert line in text
 

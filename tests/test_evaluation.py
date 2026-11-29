@@ -841,12 +841,12 @@ def test_the_report_reads_weeks_3_and_4s_saved_runs_and_their_measured_numbers()
     assert sum(1 for why in found["left_out"] if why.endswith("a rehearsal, with no model")) == 4
     assert "2026-10-18T112951Z_loop_ledgerlaghigh: it holds no run.json" in found["left_out"]
     assert sum(row["calls"] for row in rows) == 82 and round(sum(row["cost_usd"] for row in rows), 2) == 4.38
-    assert {row["mode"] for row in rows} == {"diagnosis only, week 3", "gated, week 4"}
+    assert {row["mode"] for row in rows} == {"diagnosis only", "gated"}
     assert all(row["verdict"] == "names the cause" and row["not_run"] is None for row in rows)
     assert all(row["answered_by"] == ["claude-opus-5-5"] for row in rows)
-    gates = sorted(row["gate"] for row in rows if row["mode"] == "gated, week 4")
+    gates = sorted(row["gate"] for row in rows if row["mode"] == "gated")
     assert gates == ["done"] * 5 + ["expired"] * 3 + ["no action"]
-    week3 = [row for row in rows if row["mode"] == "diagnosis only, week 3"]
+    week3 = [row for row in rows if row["mode"] == "diagnosis only"]
     assert all(row["action_right"] is None and row["named_action"] is None for row in week3)  # none was offered
     money_unit = [row for row in rows if row["folder"] == "2026-10-24T082544Z_gated-run_money-unit"][0]
     assert money_unit["damage_at_alert"] == {"outcome": "failed", "findings": {"payments_match_provider": 56}}
@@ -854,15 +854,12 @@ def test_the_report_reads_weeks_3_and_4s_saved_runs_and_their_measured_numbers()
     assert money_unit["alert_after_fault_seconds"] == 17.4 and money_unit["action_right"] is True
     # Week 3's runs and week 4's are never mixed in one row.
     summary = {(entry["case"], entry["mode"]): entry for entry in found["summary"]}
-    outage3, outage4 = summary["provider-outage", "diagnosis only, week 3"], summary["provider-outage", "gated, week 4"]
+    outage3, outage4 = summary["provider-outage", "diagnosis only"], summary["provider-outage", "gated"]
     assert (outage3["graded"], outage3["fix_fits"], outage4["graded"], outage4["fix_fits"]) == (1, 0, 1, 1)
-    assert (
-        summary["poison-message", "gated, week 4"]["runs"] == 2
-        and summary["poison-message", "gated, week 4"]["calls"] == 13
-    )
+    assert summary["poison-message", "gated"]["runs"] == 2 and summary["poison-message", "gated"]["calls"] == 13
     assert len(found["summary"]) == 9  # 3 cases of week 3, and 6 of week 4
     page = evaluation.markdown(found)
-    assert "| provider-outage | diagnosis only, week 3 | 1 ran, 0 not run | 1 of 1 | 1 of 1 | " in page
+    assert "| provider-outage | diagnosis only | 1 ran, 0 not run | 1 of 1 | 1 of 1 | " in page
     # Each was judged in the live calibration (2026-11-05 UTC), by the judge as committed. Until Aravind labels them,
     # the report holds those verdicts back (the re-check's finding M2), and they are pinned nowhere here.
     held = [row for row in rows if row["aravind"] is None]  # the runs he has not labeled yet
@@ -924,14 +921,14 @@ def test_the_report_never_puts_a_run_on_kind_in_a_row_with_week_4s_compose_runs(
     found = evaluation.report([REPO / "evidence" / "week4", REPO / "evidence" / "week6" / "kind"])
     modes = {row["folder"]: row["mode"] for row in found["runs"]}
     kind = {folder: mode for folder, mode in modes.items() if folder.startswith("2026-11-15T")}
-    assert len(kind) == 4 and set(kind.values()) == {"gated, week 6, on kind"}
-    assert len(modes) == 13 and {mode for folder, mode in modes.items() if folder not in kind} == {"gated, week 4"}
+    assert len(kind) == 4 and set(kind.values()) == {"gated, on kind"}
+    assert len(modes) == 13 and {mode for folder, mode in modes.items() if folder not in kind} == {"gated"}
     summary = {(entry["case"], entry["mode"]): entry["runs"] for entry in found["summary"]}
-    assert summary["money-unit", "gated, week 6, on kind"] == summary["money-unit", "gated, week 4"] == 2
-    assert summary["duplicate-delivery", "gated, week 6, on kind"] == 2
-    assert summary["duplicate-delivery", "gated, week 4"] == 1
+    assert summary["money-unit", "gated, on kind"] == summary["money-unit", "gated"] == 2
+    assert summary["duplicate-delivery", "gated, on kind"] == 2
+    assert summary["duplicate-delivery", "gated"] == 1
     page = evaluation.markdown(found)
-    assert page.index("| money-unit | gated, week 4 |") < page.index("| money-unit | gated, week 6, on kind |")
+    assert page.index("| money-unit | gated |") < page.index("| money-unit | gated, on kind |")
 
 
 def responses(folder, *costs, accepted=True, model="claude-opus-5-5"):
@@ -970,7 +967,7 @@ def test_a_run_that_says_nothing_of_klaxon_counts_apart_never_as_wrong(tmp_path)
     assert (entry["graded"], entry["names_the_cause"]) == (1, 1)
     page = evaluation.markdown(found)
     # Diagnosed: 1 of the 2 that ran (d ran out of steps), then the cause, of the 1 the rule graded.
-    assert "| duplicate-delivery | gated, week 4 | 2 ran, 2 not run | 1 of 2 | 1 of 1 | - | 0 | 1 of 1 |" in page
+    assert "| duplicate-delivery | gated | 2 ran, 2 not run | 1 of 2 | 1 of 1 | - | 0 | 1 of 1 |" in page
     assert "## Not run" in page
 
 
@@ -989,7 +986,7 @@ def test_the_report_counts_an_action_named_where_none_fits_and_a_plan_code_refus
     saved_run(tmp_path / "a", "false-alarm", case=case, loop=named, comparison=None, gate={"result": "refused"})
     [row] = evaluation.report([tmp_path])["runs"]
     assert row["action_where_none_fits"] is True and row["action_right"] is False and row["gate"] == "refused"
-    assert row["model"] == "claude-sonnet-5-5" and row["mode"] == "evaluation"
+    assert row["model"] == "claude-sonnet-5-5" and row["mode"] == "evaluation, version 1"
     assert (row["verdict"], row["rubric"], row["fix_fits"]) == ("misses the cause", 4, False)  # a real fault blamed
     [entry] = evaluation.summarize([row])
     assert (entry["action_where_none_fits"], entry["refused_by_code"], entry["action_right"]) == (1, 1, 0)
@@ -1227,15 +1224,12 @@ def test_the_report_puts_the_rule_and_the_judge_side_by_side_and_lists_where_the
     assert rows["g"]["graders_disagree"] is True  # shown: show_judge
     assert (entry["judge_no_verdict"], entry["labeled"]) == (1, 1)
     page = evaluation.markdown(found)
-    assert "| duplicate-delivery | gated, week 4 | 7 ran, 0 not run | 7 of 7 | 7 of 7 | 1 of 3 | 2 | 7 of 7 |" in page
+    assert "| duplicate-delivery | gated | 7 ran, 0 not run | 7 of 7 | 7 of 7 | 1 of 3 | 2 | 7 of 7 |" in page
     assert (
         "- b (duplicate-delivery): the rule (version 4): names the cause; the judge: partly (It never says why the"
         " webhooks come again.); Aravind: partly." in page
     )
-    assert (
-        "## Grader problems" in page
-        and "| b | duplicate-delivery | 7 | gated, week 4 | names the cause | partly |" in page
-    )
+    assert "## Grader problems" in page and "| b | duplicate-delivery | 7 | gated | names the cause | partly |" in page
 
 
 # The pick for his next labels (week 5, item 3): made-up runs and judgments; nothing is called
@@ -1401,7 +1395,7 @@ def test_a_suite_and_each_of_its_runs_record_version_2_and_the_report_says_week_
     runs = [suite_folder / run["folder"] for run in suite["runs"]]
     assert [json.loads((run / fault_runs.RUN_FILE).read_text())["evaluation_version"] for run in runs] == [2, 2]
     made = evaluation.report([suite_folder])
-    assert {row["mode"] for row in made["summary"]} == {"evaluation, week 6"}
+    assert {row["mode"] for row in made["summary"]} == {"evaluation, version 2"}
 
 
 def test_week_5s_runs_and_week_6s_are_never_counted_in_one_row(tmp_path):
@@ -1412,7 +1406,10 @@ def test_week_5s_runs_and_week_6s_are_never_counted_in_one_row(tmp_path):
     assert "evaluation_version" not in saved  # week 5's runs say nothing of it: version 1
     (new / fault_runs.RUN_FILE).write_text(json.dumps(saved | {"evaluation_version": 2}))
     rows = [row for row in evaluation.report([old, new])["summary"] if row["case"] == saved["case"]["name"]]
-    assert sorted((row["mode"], row["runs"]) for row in rows) == [("evaluation", 1), ("evaluation, week 6", 1)]
+    assert sorted((row["mode"], row["runs"]) for row in rows) == [
+        ("evaluation, version 1", 1),
+        ("evaluation, version 2", 1),
+    ]
     assert evaluation._mode({"case": {}, "evaluation_version": 3}) == "evaluation, version 3"
 
 
@@ -1425,3 +1422,30 @@ def test_a_folder_named_after_the_folder_that_holds_it_is_still_read():
     assert len(kind) == 4 and not any(line.startswith("kind:") for line in left_out)
     alone, left_alone, _ = evaluation.run_folders([week6])
     assert len(alone) == len(found) - 4 and any(line.startswith("kind:") for line in left_alone)
+
+
+# Week 8, item 3: a mode's name says how the run ran and, for an evaluation run, the evaluation's version, never the week
+# that built it (known gap 16 (g): week 7's live run read "gated, week 4").
+
+
+def test_no_mode_is_named_for_a_week():
+    names = [*evaluation.FAULT_MODES, *evaluation.KIND_MODES, *evaluation.MODES.values()]
+    assert not [name for name in names if "week" in name]
+    assert evaluation.MODES == {1: "evaluation, version 1", 2: "evaluation, version 2"}
+
+
+def test_each_kind_of_run_gets_its_mode_name():
+    assert evaluation._mode({"case": "false-alarm"}) == "evaluation, version 1"  # week 5's runs record no version
+    assert evaluation._mode({"case": "false-alarm", "evaluation_version": 2}) == "evaluation, version 2"
+    assert evaluation._mode({"case": "false-alarm", "evaluation_version": 3}) == "evaluation, version 3"
+    assert evaluation._mode({"gated": True, "platform": "kind"}) == "gated, on kind"
+    assert evaluation._mode({"platform": "kind"}) == "diagnosis only, on kind"
+    assert evaluation._mode({"gated": True, "platform": "compose"}) == "gated"
+    assert evaluation._mode({"platform": "compose"}) == "diagnosis only"
+    assert evaluation._mode({"rehearsal": True}) == "rehearsal"
+
+
+def test_week_7s_live_run_reads_gated():
+    found = evaluation.report([REPO / "evidence" / "week7"])
+    assert [row["mode"] for row in found["runs"]] == ["gated"]
+    assert "| duplicate-delivery | gated | 1 ran, 0 not run |" in evaluation.markdown(found)

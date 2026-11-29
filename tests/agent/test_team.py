@@ -418,8 +418,8 @@ def test_without_langgraph_the_multi_agent_loop_is_refused_saying_how_to_install
 def test_the_run_header_and_the_report_name_the_multi_agent_loop():
     assert loop.loop_header(loop.MULTI) == {"loop_kind": "multi", "langgraph_version": team.single.VERSION}
     assert loop.LOOPS == ("plain", "langgraph", "multi") and loop.SINGLE == ("plain", "langgraph")
-    entry = {"mode": "evaluation, week 6", "loop_kind": loop.MULTI}
-    assert evaluation.mode_cell(entry) == "evaluation, week 6, multi-agent loop"
+    entry = {"mode": "evaluation, version 2", "loop_kind": loop.MULTI}
+    assert evaluation.mode_cell(entry) == "evaluation, version 2, multi-agent loop"
 
 
 def test_make_loop_prompt_for_the_multi_agent_loop_prints_each_roles_prompt(capsys):
@@ -500,7 +500,7 @@ def test_a_suite_on_the_multi_agent_loop_says_so_in_its_folder_each_run_and_the_
     suite = json.loads((suite_folder / evaluation.SUITE_FILE).read_text())
     assert (suite["loop_kind"], suite["langgraph_version"]) == ("multi", team.single.VERSION)
     page = (suite_folder / evaluation.REPORT_MD).read_text()
-    assert page.count("| evaluation, week 6, multi-agent loop |") == 4  # each case's row, and each run's
+    assert page.count("| evaluation, version 2, multi-agent loop |") == 4  # each case's row, and each run's
 
 
 # The panel
