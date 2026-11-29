@@ -956,7 +956,7 @@ class Klaxon:
         self.world.calls.append("money at the request")
         return verify.Reading("2026-10-20T00:03:00Z", "failed", 1_792_399_900, money_off_cents=46_100)
 
-    def act(self, alert, diagnosis, before_asking):
+    def act(self, alert, diagnosis, before_asking, review=None):
         self.world.calls.append("gate")
         if self.result in ("no action", "refused"):  # as the real gate: no plan, so no request and nobody asked
             return gate.Outcome(self.result, "made up")
@@ -1059,7 +1059,7 @@ def test_verification_reads_the_rules_afresh_after_the_action():
     world = DeployFault()
     act = world.klaxon.act
 
-    def leaves_old_damage(alert, diagnosis, before_asking):
+    def leaves_old_damage(alert, diagnosis, before_asking, review=None):
         outcome = act(alert, diagnosis, before_asking)
         world.money_before = FAILED  # the rollback removed the cause; the money booked twice stays wrong
         return outcome
@@ -1157,7 +1157,7 @@ def test_who_removed_the_cause_when_klaxon_rolled_back_the_wrong_service():
     world = DeployFault()
     act = world.klaxon.act
 
-    def wrong_service(alert, diagnosis, before_asking):
+    def wrong_service(alert, diagnosis, before_asking, review=None):
         outcome = act(alert, diagnosis, before_asking)
         world.fault_on = True  # its rollback did not touch the ledger consumer's bad setting
         return outcome
@@ -1227,7 +1227,7 @@ def test_a_deploy_log_unreadable_only_at_the_clearing_never_lets_klaxon_take_the
     world = DeployFault()
     act, reads = world.klaxon.act, []
 
-    def wrong_service(alert, diagnosis, before_asking):
+    def wrong_service(alert, diagnosis, before_asking, review=None):
         outcome = act(alert, diagnosis, before_asking)
         world.fault_on = True
         return outcome
@@ -1502,7 +1502,7 @@ def patch_gated(
             parts,
             decided=decided,
             **clocked,
-            act=lambda alert, diagnosis, asking: gate.act(
+            act=lambda alert, diagnosis, asking, review=None: gate.act(
                 folder,
                 diagnosis,
                 deployer,
@@ -1512,6 +1512,7 @@ def patch_gated(
                 now=now,
                 say=said.append,
                 before_asking=asking,
+                review=review,
             ),
             verify_action=lambda rules: verify.verify(
                 rules,
@@ -2128,7 +2129,7 @@ def test_the_clock_stops_even_when_the_gate_raises():
     world = DeployFault()
     stopped = []
 
-    def broken(alert, diagnosis, before_asking):
+    def broken(alert, diagnosis, before_asking, review=None):
         before_asking()
         raise gate.GateError("this folder already holds an approval request: one request per run")
 
@@ -2177,3 +2178,41 @@ def test_a_plan_saved_stays_the_plan_verification_reports_when_its_log_line_cann
     later = live.LiveCheck(1, None, None, MoneyReport(False, 0, 0, 0, []))
     made = fault_runs.repair_planner(tmp_path, plan=lambda check: plan)(later)
     assert made == plan == json.loads((tmp_path / repair.PLAN_FILE).read_text())
+
+
+# Week 8, item 5's separate review, M2: a gated run on the multi-agent loop takes its review to the gate
+
+
+@pytest.mark.parametrize("objected", [False, True])
+def test_a_gated_run_on_the_multi_agent_loop_takes_what_came_of_its_review_to_the_request(
+    monkeypatch, tmp_path, objected
+):
+    from tests.agent.test_team import report, review, triage
+
+    problem = "c1 shows the money, not the deploy."
+    reviewed = [review("revise", problem), "not json"] if objected else [review()]
+    script = [triage(), tool("money_check", wait=True), report("c1"), NAMES_ROLLBACK, *reviewed]
+    patch_gated(monkeypatch, DockerStack(), script)
+    argv = ["run", "duplicate-delivery", "--loop", "multi", "--evidence-dir", str(tmp_path)]
+    assert fault_runs.main(argv) == 0
+    [folder] = tmp_path.iterdir()
+    saved = json.loads((folder / fault_runs.RUN_FILE).read_text())
+    request = gate.read_request(folder)
+    expected = (
+        {"status": "objected", "problems": [problem], "why": "the revision could not be used"}
+        if objected
+        else {"status": "accepted"}
+    )
+    assert saved["loop"]["review"] == request[gate.REVIEW] == expected
+    shown = gate.render(request, NOW)
+    assert ("its review:     OBJECTED TO" in shown) is objected and (
+        "its review:     accepted" in shown
+    ) is not objected
+
+
+def test_a_single_loops_run_saves_no_review_as_before(monkeypatch, tmp_path):
+    patch_gated(monkeypatch, DockerStack(), [tool("money_check", wait=True), NAMES_ROLLBACK])
+    assert fault_runs.main(["run", "duplicate-delivery", "--evidence-dir", str(tmp_path)]) == 0
+    [folder] = tmp_path.iterdir()
+    saved = json.loads((folder / fault_runs.RUN_FILE).read_text())
+    assert "review" not in saved["loop"] and gate.REVIEW not in gate.read_request(folder)
