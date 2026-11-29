@@ -672,3 +672,51 @@ def test_the_pilots_false_alarm_asks_for_nothing_and_the_rule_says_it_names_the_
     [row] = evaluation.report([EVIDENCE / PILOT_SUITE])["summary"]
     assert (row["case"], row["loop_kind"], row["ran"], row["diagnosed"]) == ("false-alarm", loop.MULTI, 1, 1)
     assert (row["names_the_cause"], row["action_right"], row["not_run"]) == (1, 1, 0)
+
+
+# Week 8, item 5's separate review: M1, a revision that fails a check the diagnosis before it passed
+
+
+def test_a_revision_whose_rollback_names_no_action_leaves_the_diagnosis_before_it_which_named_one(tmp_path):
+    """The review's M1. Before: the revision was the roles' last call, so the rollback check found no step to send it
+    back, and it was taken; its gate then planned nothing (the week 5 failure the check was built for)."""
+    script = [
+        triage(),
+        tool(),
+        report("c1"),
+        named("c1"),
+        review("revise", "c1 shows health, not the deploy."),
+        diagnose("c1"),
+    ]
+    result, model, _, trace = investigate(tmp_path, script, actions=(ROLLBACK,))
+    assert result.reason == "diagnosed" and len(model.calls) == 6 and result.steps == 6
+    assert result.diagnosis.fix_action.name == ROLLBACK.name  # the diagnosis before the revision
+    last = steps(trace)[-1]
+    assert (last["role"], last["allowed"]) == ("fixer", False)
+    assert last["why"] == team.REVISION_LOST.format(team.UNNAMED_REVISION)
+    assert trace[-1]["diagnosis"] == result.diagnosis.as_dict()
+
+
+def test_a_revision_that_names_its_action_is_taken(tmp_path):
+    revised = json.loads(named("c1"))
+    revised["diagnosis"]["confidence"] = 0.6
+    script = [triage(), tool(), report("c1"), named("c1"), review("revise", "too sure"), json.dumps(revised)]
+    result, _, _, trace = investigate(tmp_path, script, actions=(ROLLBACK,))
+    assert result.diagnosis.confidence == 0.6 and result.diagnosis.fix_action.name == ROLLBACK.name
+    assert steps(trace)[-1]["why"] == team.REVISED
+
+
+@pytest.mark.parametrize("error, kept", [(ModelTimeout("slow"), True), (ModelUnsafe("refused"), False)])
+def test_a_revision_that_fails_is_never_asked_again(tmp_path, error, kept):
+    script = [*A_RUN[:5], review("revise", "too sure"), error, diagnose("c1", confidence=0.6)]
+    result, model, _, trace = investigate(tmp_path, script)
+    assert len(model.calls) == 7  # the revision's one call: never asked again
+    if kept:  # a failed call: the diagnosis before it, as for a revision that cannot be used
+        assert result.reason == "diagnosed" and result.diagnosis.confidence == 0.8
+        assert steps(trace)[-1]["why"] == team.REVISION_LOST.format("ModelTimeout")
+    else:  # a reply Klaxon refused stops the run, as in every loop
+        assert result.reason == "model_error" and result.diagnosis is None
+
+
+def test_the_revision_node_has_no_edge_back_to_itself():
+    assert team.EDGES["revision"] == {"no reply: stop": team.END, "taken": team.END}

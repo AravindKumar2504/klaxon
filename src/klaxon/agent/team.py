@@ -23,8 +23,9 @@ model calls: triage one, the fixer one, the reviewer one, and one more, for a re
 evaluation (10 steps, 8 tool calls, 600 s) a run makes at most 14 model calls. The time is the run's, shared by all.
 Triage and the reviewer get one try each: when theirs cannot be used, the investigator starts from the alert alone, or
 the diagnosis is taken unreviewed, and the trace says why. The fixer is asked again after an invalid reply or a failed
-call, as the plain loop asks, while the roles have steps left. A revision that cannot be used leaves the diagnosis
-before it, which passed every check. A reply Klaxon refused or could not record stops the run, as in every loop.
+call, as the plain loop asks, while the roles have steps left. The revision is the roles' last call: a revision that
+cannot be used, or that fails a check the diagnosis before it passed (the single loops' rollback check), leaves that
+diagnosis, which passed every check. A reply Klaxon refused or could not record stops the run, as in every loop.
 
 A run's trace names the role of each step. A live run records every call, as every run does, so it replays exactly: on
 this loop only, as its prompts are not the single loops'.
@@ -40,7 +41,7 @@ The graph (python -m klaxon.agent.team draw prints LangGraph's own drawing of it
     fixer           one of the fixer's calls: a diagnosis, or what was wrong with it
     rollback_check  the single loops' check on the diagnosis: sent back to the fixer once, or on to the reviewer
     reviewer        the reviewer's one call: the diagnosis accepted and taken, or sent back for a revision
-    revision        the fixer's revision, checked as the first diagnosis was, and taken
+    revision        the fixer's revision, checked as the first diagnosis was: taken, or the diagnosis before it
 
 LangSmith stays off, as in the LangGraph loop (klaxon.agent.graph): this loop refuses to run while its tracing is on.
 
@@ -520,6 +521,7 @@ NO_REVISION = f"{TAKEN}; the reviewer asked for a revision, and no step or no ti
 UNREVIEWED = "the reviewer's reply could not be used ({}): the diagnosis is taken unreviewed, "
 REVISED = f"{TAKEN}; revised after the review"
 REVISION_LOST = "the revision could not be used ({}): the diagnosis before it, which passed every check, is taken"
+UNNAMED_REVISION = "its fix is a rollback with no action named"
 NOT_ASKED = "not asked again: a retry cannot change this ({})"
 
 
@@ -549,7 +551,7 @@ EDGES: dict[str, dict[str, str]] = {
     "fixer": {"no diagnosis: stop": END, "again": "fixer", "a diagnosis": "rollback_check"},
     "rollback_check": {"sent back": "fixer", "taken": END, "to the reviewer": "reviewer"},
     "reviewer": {"no reply: stop": END, "taken": END, "revise": "revision"},
-    "revision": {"no reply: stop": END, "again": "revision", "taken": END},
+    "revision": {"no reply: stop": END, "taken": END},
 }
 NODES = tuple(EDGES)
 
@@ -896,11 +898,14 @@ class TeamInvestigation(Investigation):
         return {"outcome": "revise"}
 
     def _revision(self, turn: Turn) -> dict:
-        """The fixer's revision: checked as its first diagnosis was, then taken. One that cannot be used, or that no
-        step or no time is left for, leaves the diagnosis before it, which passed every check."""
+        """The fixer's revision: the roles' last call (with ROLE_STEPS at 4: triage, the fixer, the reviewer, then
+        this), so it is never asked again and never sent back. The reviewer sends a diagnosis here only while a step
+        and time are left, and the call itself is held to the time left (a call with none left times out at once, and
+        the trace says so). It is checked as the first diagnosis was, and taken only when it passes every check that
+        one passed: one that cannot be used, or whose fix is a rollback with no action named, leaves the diagnosis
+        before it. (A revision comes only after a first diagnosis that needed no send-back: it passed the rollback
+        check.)"""
         earlier = self.taken[1].diagnosis
-        if not self._role_step_left():
-            return {"result": self._take(earlier), "outcome": "taken"}
         seen, reply, reading, error = self._ask_fixer()
         system = self.systems[FIXER]
         if error is not None:
@@ -908,34 +913,18 @@ class TeamInvestigation(Investigation):
             if type(error) not in RETRYABLE:
                 self.trace.step(system=system, messages=seen, error=text, why=NOT_ASKED.format(type(error).__name__))
                 return {"result": self._stop("model_error", text), "outcome": "no reply: stop"}
-            if self.fixer_failed <= self.budgets.model_retries and self._role_step_left():
-                self.trace.step(system=system, messages=seen, error=text, why="asked again")
-                return {"outcome": "again"}
             self.trace.step(system=system, messages=seen, error=text, why=REVISION_LOST.format(type(error).__name__))
             return {"result": self._take(earlier), "outcome": "taken"}
         if reading.problems:
-            problems = "; ".join(reading.problems)
             allowed = None if reading.value is None else False
-            if self.fixer_invalid <= self.budgets.retries and self._role_step_left():
-                why = f"invalid reply: {problems}"
-                self.trace.step(
-                    system=system, messages=seen, reply=reply, proposed=reading.value, allowed=allowed, why=why
-                )
-                self._fixer_add(reply.text, retry_turn(reading.problems, self.fixer_invalid, self.budgets.retries))
-                return {"outcome": "again"}
-            why = REVISION_LOST.format(f"invalid reply: {problems}")
+            why = REVISION_LOST.format(f"invalid reply: {'; '.join(reading.problems)}")
             self.trace.step(system=system, messages=seen, reply=reply, proposed=reading.value, allowed=allowed, why=why)
             return {"result": self._take(earlier), "outcome": "taken"}
-        check_says = self._unnamed(reading.diagnosis)
-        if check_says == "send back":
-            self.trace.step(
-                system=system, messages=seen, reply=reply, proposed=reading.value, allowed=False, why=SENT_BACK
-            )
-            self.state.sent_back.append(ROLLBACK_NAMED)
-            self._fixer_add(reply.text, ROLLBACK_UNNAMED)
-            return {"outcome": "again"}
-        why = f"{REVISED}{check_says or ''}"
-        self.trace.step(system=system, messages=seen, reply=reply, proposed=reading.value, allowed=True, why=why)
+        if self._names_no_rollback_action(reading.diagnosis):  # a check the diagnosis before it passed
+            why = REVISION_LOST.format(UNNAMED_REVISION)
+            self.trace.step(system=system, messages=seen, reply=reply, proposed=reading.value, allowed=False, why=why)
+            return {"result": self._take(earlier), "outcome": "taken"}
+        self.trace.step(system=system, messages=seen, reply=reply, proposed=reading.value, allowed=True, why=REVISED)
         return {"result": self._take(reading.diagnosis), "outcome": "taken"}
 
 
