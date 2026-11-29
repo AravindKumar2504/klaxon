@@ -4553,6 +4553,8 @@ MUTANTS = [
      '            and ("measures" not in value or _measured(value["measures"]))\n', "", False),
     ("clock: the failed invariants are not kept", E8 + "checks/damage_clock.py",
      "        failed = sorted(i.name for i in report.invariants if not i.passed)", "        failed = []", False),
+    ("clock: the reading logged leaves out what failed", E8 + "checks/damage_clock.py",
+     '("seq", "at_utc", "outcome", "measures", "failed", "why")', '("seq", "at_utc", "outcome", "measures", "why")', False),
     ("repair apply, on PostgreSQL: processed_events gets no rows", E8 + "money_repair.py",
      'query = f"INSERT INTO processed_events (event_id) SELECT DISTINCT t.event_id {counts}"',
      'query = f"INSERT INTO processed_events (event_id) SELECT DISTINCT t.event_id {counts} AND false"', True),

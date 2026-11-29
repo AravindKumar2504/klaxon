@@ -321,3 +321,9 @@ def test_a_line_whose_measures_are_not_whole_is_left_out(tmp_path):
     damage_clock.append(tmp_path, broken)
     damage_clock.append(tmp_path, reading(30) | {"seq": 2, "measures": {"money_off_cents": "12"}})
     assert [found["seq"] for found in damage_clock.load(tmp_path)] == [0]
+
+
+def test_the_reading_logged_keeps_what_failed_as_shown():
+    made = report(refunds_match_provider=[{"refund_id": "rfd_1", "problem": "refunded twice"}])
+    found = damage_clock.entry(at(0), "failed", None, made) | {"seq": 0}
+    assert damage_clock.shown([found], T0 + 2)["failed"] == ["refunds_match_provider"]
