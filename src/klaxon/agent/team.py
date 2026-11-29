@@ -93,6 +93,7 @@ from klaxon.agent.loop import (
     Investigation,
     RunResult,
     ToolsRefused,
+    _as_turn,
     _count,
     allowed_tools,
     one_line,
@@ -762,7 +763,9 @@ class TeamInvestigation(Investigation):
     # The fixer, its checks, the reviewer, and the revision.
 
     def _fixer_add(self, reply_text: str, turn: str) -> None:
-        self.fixer_turns += [Message("assistant", reply_text), Message("user", turn)]
+        """The fixer's reply, then the turn that answers it: a reply too long to be used goes back cut, as in the
+        plain loop (week 8, item 5's review: it went back whole)."""
+        self.fixer_turns += [Message("assistant", _as_turn(reply_text)), Message("user", turn)]
 
     def _ask_fixer(self) -> tuple[list[Message], Reply | None, Reading | None, ModelError | None]:
         """One of the fixer's calls: what it saw, its reply and what the loop read from it, or the error it gave."""
