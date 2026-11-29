@@ -869,9 +869,26 @@ def saved(folder: Path | str) -> Saved:
     return Saved(folder, name, version, found if isinstance(found, dict) else None)
 
 
+# The loops whose runs a folder walked yields (klaxon.agent.loop's LOOPS; a test keeps the two equal). OpenHands' runs
+# (week 8, item 4: a local model, for CSYE 7374 only) sit in evidence/week8/openhands/: one is taken only when its own
+# folder is named (the week 8 review: the pick, the judge and his labels reached them through evidence/week8).
+KLAXON_LOOPS = ("plain", "langgraph", "multi")
+
+
+def _klaxons(path: Path) -> bool:
+    """Whether a saved run is one of Klaxon's own loops' (one that names no loop is the plain loop's, as before week 6).
+    A run.json that cannot be read is left to the caller, which says so."""
+    try:
+        saved = json.loads((path / RUN_FILE).read_text())
+    except (OSError, ValueError):
+        return True
+    return not isinstance(saved, dict) or saved.get("loop_kind", "plain") in KLAXON_LOOPS
+
+
 def run_folders(paths: Iterable[Path | str]) -> list[Path]:
     """The saved runs in these paths, each once, in order: a run's own folder, or the runs inside a folder of them (a
-    week's, a suite's, or a week's suites). Rehearsals (no model) and folders that are not runs are passed over."""
+    week's, a suite's, or a week's suites). Rehearsals (no model) and folders that are not runs are passed over, and so
+    is another agent's run in a folder walked (KLAXON_LOOPS); named directly, it is taken."""
     found: list[Path] = []
     seen: set[Path] = set()
 
@@ -881,7 +898,7 @@ def run_folders(paths: Iterable[Path | str]) -> list[Path]:
             return
         seen.add(key)
         if (path / RUN_FILE).is_file() or path.name in HAND_GIVEN:
-            if "_rehearsal_" not in path.name:
+            if "_rehearsal_" not in path.name and (depth == 0 or _klaxons(path)):
                 found.append(path)
         elif depth < 2:
             for child in sorted(child for child in path.iterdir() if child.is_dir()):
