@@ -81,6 +81,7 @@ from klaxon.agent.loop import (
     EXAMPLES,
     FULLWIDTH_AT,
     INTRO,
+    MAX_OBSERVATION,
     MULTI,
     NO_STEP_TO_SEND_BACK,
     RETRYABLE,
@@ -456,6 +457,23 @@ REPORT = "The investigator's report (another agent's: check it against the resul
 RESULTS = "The tool results the investigator got, in the order they came:"
 DIAGNOSIS = "The fixer's diagnosis (another agent's: check it):"
 CITED = "The tool results it cites, in the order they came:"
+# The plain loop's last line under a cut tool result (klaxon.agent.loop.observation), and what the fixer and the
+# reviewer read there instead: they call no tools, so they cannot ask for less (week 8, item 5's review).
+ASK_FOR_LESS = (
+    f"The result was cut to its first {MAX_OBSERVATION:,} characters, as one string: ask for less to see it whole (a"
+    " shorter time range, a lower limit or a narrower query)."
+)
+CUT_FOR_OTHERS = (
+    f"The result was cut to its first {MAX_OBSERVATION:,} characters, as one string, as the investigator got it."
+)
+
+
+def for_the_other_roles(observation: str) -> str:
+    """A tool's result as the fixer and the reviewer see it: as the investigator saw it, but for the cut note on its
+    last line. The note is the loop's own line, under the result's one-line JSON document, so no tool output can
+    pass for it."""
+    head, _, last = observation.rpartition("\n")
+    return f"{head}\n{CUT_FOR_OTHERS}" if last == ASK_FOR_LESS else observation
 
 
 def triage_turn(alert: Alert) -> str:
@@ -767,7 +785,7 @@ class TeamInvestigation(Investigation):
         before = self.state.tool_calls
         stopped = self._tool(turn["seen"], turn["reply"], turn["reading"])
         if stopped is None and self.state.tool_calls > before:  # the result, as the investigator was just shown it
-            self.results[f"c{self.state.tool_calls}"] = self.state.last_turn
+            self.results[f"c{self.state.tool_calls}"] = for_the_other_roles(self.state.last_turn)
         return {"result": stopped, "outcome": "refused or failed" if stopped is not None else "a result"}
 
     # The fixer, its checks, the reviewer, and the revision.

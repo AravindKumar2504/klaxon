@@ -738,3 +738,20 @@ def test_the_investigators_step_budget_is_said_as_its_own_while_the_run_counts_e
     result, _, _, trace = investigate(tmp_path, [triage(), tool(), "not json"], budgets=budgets)
     assert (result.reason, result.steps) == ("step_budget", 3)  # triage's call, and the investigator's two
     assert result.detail == trace[-1]["detail"] == "all 2 of the investigator's steps are used"
+
+
+def test_a_cut_result_reaches_the_fixer_and_the_reviewer_without_asking_them_for_less(tmp_path):
+    """The review's nit d: the fixer and the reviewer call no tools, so the plain loop's note under a cut result
+    ("ask for less to see it whole") is not theirs."""
+    from tests.agent.test_loop import RawTools
+
+    text = json.dumps({"lines": ["x" * 100] * 700})  # more than the server ever sends: the loop cuts it
+    model = ScriptedModel([triage(), tool("search_logs", query="q"), report("c1"), diagnose("c1"), review()])
+    loop.investigate(
+        ALERT, model, RawTools(mc.ToolResult(text, False)), tmp_path / "t.jsonl", loop.Budgets(), loop_kind=loop.MULTI
+    )
+    investigator_saw = model.calls[2][1][-1].content
+    assert team.ASK_FOR_LESS in investigator_saw  # the plain loop's own words, as the investigator reads them
+    for seen in (model.calls[3][1][0].content, model.calls[4][1][0].content):  # the fixer's turn, the reviewer's
+        assert team.ASK_FOR_LESS not in seen and team.CUT_FOR_OTHERS in seen
+    assert team.for_the_other_roles("Call c1: x.\n{}") == "Call c1: x.\n{}"  # a result that was not cut: as it was
