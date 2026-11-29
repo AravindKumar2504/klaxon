@@ -4533,8 +4533,6 @@ MUTANTS = [
      "                or undone[2] != original\n", "", False),
     ("repair undo: a reversal another plan made is taken", E8 + "money_repair.py",
      '                or undone[3] != reversal_description(original, plan["id"])\n', "", False),
-    ("repair undo: a posting of another event is posted again", E8 + "money_repair.py",
-     "                or row[0] != events.get(original)\n", "", False),
     ("repair undo: the provider is read before the books' snapshot", E8 + "money_repair.py",
      "        books.snapshot()  # first, as in apply_plan\n", "", False),
     ("repair undo: with nothing applied it goes on", E8 + "money_repair.py",

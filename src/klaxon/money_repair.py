@@ -547,7 +547,6 @@ def undo_plan(
     """The undo's transaction: each posting the repair reversed, posted again as a new posting with its own lines.
     Committed only if the books are as they were before the repair: balanced, the plan's events counted as many
     times, and the money off what it was."""
-    events = {int(item["reverse"]): item["event_id"] for item in plan["reversals"]}
     with books.transaction():
         books.snapshot()  # first, as in apply_plan
         records = provider(plan["cutoff"])
@@ -555,10 +554,9 @@ def undo_plan(
         for pair in applied["reversed"]:
             original, reversal = int(pair["reverse"]), int(pair["reversal"])
             row, undone = books.transaction_row(original), books.transaction_row(reversal)
-            if (
+            if (  # the record lists exactly the plan's postings (_applied_record); each reversal must still be its own
                 row is None
                 or undone is None
-                or row[0] != events.get(original)
                 or undone[2] != original
                 or undone[3] != reversal_description(original, plan["id"])
             ):

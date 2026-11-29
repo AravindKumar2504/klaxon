@@ -544,3 +544,29 @@ def test_the_undo_reads_the_providers_records_after_its_snapshot_too(tmp_path, m
     terminal = ScriptedTerminal(plan["id"])
     assert money_repair.undo(tmp_path, lambda: terminal, lambda: books(result), records, lambda: NOW) == 0
     assert order == ["snapshot", ("provider", True)]
+
+
+def test_an_undo_whose_reversal_names_the_plan_but_cancels_another_posting_is_refused(tmp_path, capsys):
+    """A reversal row with the right description that reverses some other posting: only a person with more than
+    ledger_writer's rights could make one (it never edits a row). Made up here with SQLite's UPDATE."""
+    result, plan = planned(tmp_path)
+    command(money_repair.apply, tmp_path, result, plan["id"])
+    record = json.loads((tmp_path / money_repair.APPLIED).read_text())
+    [pair] = record["reversed"]
+    [item] = doubled(result)
+    first = min(item["transaction_ids"])
+    other = next(
+        tid
+        for (tid,) in result.ledger.conn.execute("SELECT id FROM transactions WHERE reverses_transaction_id IS NULL")
+        if tid not in (first, pair["reverse"])
+    )
+    forged = result.ledger.reverse(other, reason="by hand", posted_at=0)
+    result.ledger.conn.execute(
+        "UPDATE transactions SET description = ? WHERE id = ?",
+        (money_repair.reversal_description(pair["reverse"], plan["id"]), forged),
+    )
+    (tmp_path / money_repair.APPLIED).write_text(json.dumps(record | {"reversed": [pair | {"reversal": forged}]}))
+    before = rows(result)
+    assert command(money_repair.undo, tmp_path, result, plan["id"])[0] == 2
+    assert rows(result) == before
+    assert f"#{forged} is no longer the repair's reversal of #{pair['reverse']}" in capsys.readouterr().err
