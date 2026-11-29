@@ -52,7 +52,8 @@ propose undoing its action, through the gate (klaxon.agent.gate.propose_undo).
 The repair proof (week 9, item 1): when the verification passed and its later money check, settled, still found
 damage, code asks klaxon.checks.repair for a plan, from that check. The proof plans only for events counted more
 than once, and proves the plan on a copy of the ledger; it writes nothing. Anything else stays a person's to repair,
-and the proof says why. The report says what it proposes. The model is not called, and sees none of it.
+and the proof says why. The report says what it proposes. No model is called; the investigation is over by then,
+and only the postmortem, drafted later, reads the report's sentences, as it reads all of verification's.
 
 Its limit: it sees what a minute of traffic shows. A cause that shows only now and then may not show in that minute.
 """
