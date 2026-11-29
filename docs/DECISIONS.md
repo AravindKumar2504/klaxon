@@ -1125,3 +1125,10 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
   - (g) Confidence bands with edges at 0.6, 0.7, 0.8 and 0.9; "partly" counts as not right in the Brier score.
   - (h) A plan's id is "p-" and the first 4 hex digits of its SHA-256, like a request's "r-" id; its SHA-256 covers its cutoff and its reversals.
   - (i) The repair proof lives in `klaxon.checks`, beside the money check, not in the agent.
+
+## 2026-11-28 (the held-out hash)
+
+- **The hash, and a note with it.** On 2026-11-28 at about 23:45 UTC, Aravind pasted his hash in a Klaxon chat, together with a note that named two operations his faults use. That chat made no change after it. He sent both again in a new chat, which saw the note too. Neither chat names the operations in any file, commit or memory, and neither will change the agent.
+- **The note's question, answered from the code and the compose file, not his file.** Neither operation is in the fault injector, as expected before the freeze (`docs/HELD-OUT.md`, step 5). One may need a setting changed on the demo stack when the faults are built.
+- **Keep the file: "commit the hash as is"** (Aravind, 2026-11-29 UTC, after first choosing to rewrite it). Why: the note names two operations, not the causes, services, alerts, decoy or fixes; a new file would be shaped by the answer about the stack; and the agent's planned changes wait for the hash (the repair proof's checkpoint is Mon Nov 30).
+- **What follows.** One disclosure line in `docs/HELD-OUT.md`. The agent changes left before the freeze are the ones planned on 2026-11-26, made in a chat that has not seen the note. `git log <the hash's commit>..heldout-freeze -- src/klaxon/agent` will list each one.
