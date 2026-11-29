@@ -409,6 +409,8 @@ def test_kind_parts_roll_back_through_klaxons_deployer_and_verify_the_clusters_h
 
     parts.propose_undo(gate.Outcome("done", "made up", "r-made-up"), Failed())
     assert seen["act"] is Deployer and seen["undo"] is Deployer
+    planner = seen["verify"].pop("plan_repair")  # week 9: the repair proof, saved in the run's folder, as on Compose
+    assert planner.__qualname__ == "repair_planner.<locals>.planned"
     assert seen["verify"] == {
         "containers": cluster.health_objects,
         "unwell": verify.cluster_unwell,
