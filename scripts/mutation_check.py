@@ -4613,6 +4613,16 @@ MUTANTS = [
      "    read_money, stop_clock = damage_parts(folder)  # the money check reads the cluster's ports, as on Compose",
      "    read_money, stop_clock = (lambda: verify.read(live.check_live, alerts.MONEY_SETTLE_SECONDS)), (lambda: None)",
      False),
+    # Week 9: the two offline demos for his review, make repair-demo and make gate-demo's made-up damage clock.
+    ("repair demo: it goes on when nothing was applied", E8 + "demo/repair_demo.py",
+     "    if code != 0:", "    if False:", False),
+    ("repair demo: the late copy goes to the naive handler", E8 + "demo/repair_demo.py",
+     '        result.ledger, duplicate_webhook.DEMO_SECRET, "idempotent", now=result.provider.clock.now',
+     '        result.ledger, duplicate_webhook.DEMO_SECRET, "naive", now=result.provider.clock.now', False),
+    ("gate demo: its damage clock never starts", E8 + "demo/gate_demo.py",
+     "            before_asking=lambda: clock.start(made_up_reading(started)),", "            before_asking=None,",
+     False),
+    ("gate demo: its damage clock is never stopped", E8 + "demo/gate_demo.py", "        clock.stop()", "        pass", False),
 ]
 
 

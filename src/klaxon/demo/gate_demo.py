@@ -1,5 +1,5 @@
-"""A demo of the approval gate, offline: a made-up stack in memory, and a diagnosis written by hand. No Docker,
-no model, and nothing on this Mac's stack changes.
+"""A demo of the approval gate, offline: a made-up stack in memory, made-up damage readings, and a diagnosis
+written by hand. No Docker, no model, and nothing on this Mac's stack changes.
 
     make gate-demo          plans a rollback, prints its request id, and waits (10 minutes at most)
     make approve RUN=...    in a second terminal: shows the request; type its id to approve, anything else denies
@@ -7,6 +7,10 @@ no model, and nothing on this Mac's stack changes.
 Approved, the made-up ledger consumer is rolled back; denied or unanswered, nothing runs. Everything goes to a
 temporary folder printed at the start: the request, the decision, the gate's log, and a deploy log of its own
 (never ~/.klaxon/deploys.jsonl).
+
+While it waits, the real damage clock (klaxon.checks.damage_clock, week 9) saves a reading every 15 s, as a gated run's
+does, but each reading is made up: no money check runs. In them, the made-up naive consumer counts about 8 more
+events twice a minute, at $25.00 each. make approve shows them under the request.
 
 Run: python -m klaxon.demo.gate_demo
 """
@@ -24,12 +28,15 @@ from pathlib import Path
 from klaxon.agent import gate
 from klaxon.agent.contract import Diagnosis, Evidence, FixAction, ProposedFix
 from klaxon.agent.tools import clean_text
+from klaxon.checks import damage_clock
 from klaxon.patient.deploys import SERVICES, Deployer, DeployLog
 
 BANNER = (
-    "SIMULATION: a made-up stack in memory and a diagnosis written by hand. No Docker, no model; this Mac's stack is"
-    " not touched."
+    "SIMULATION: a made-up stack in memory, made-up damage readings, and a diagnosis written by hand. No Docker, no"
+    " model; this Mac's stack is not touched."
 )
+MADE_UP_CENTS = 2_500  # each made-up event counted twice
+MADE_UP_A_MINUTE = 8  # made-up events counted twice a minute, from 3 at the request
 LEDGER = "ledger-consumer"
 GOOD = {"LEDGER_HANDLER": "idempotent", "LEDGER_BAD_EVENTS": "dead_letter"}
 NAIVE = GOOD | {"LEDGER_HANDLER": "naive"}
@@ -88,6 +95,18 @@ def made_up_diagnosis() -> Diagnosis:
     )
 
 
+def made_up_reading(started: float, now: Callable[[], float] = time.time) -> dict:
+    """A damage reading made up for the demo, in the shape the damage clock saves: no money check runs."""
+    at = now()
+    events = 3 + round((at - started) / 60 * MADE_UP_A_MINUTE)
+    measures = {
+        "overcharged": {"payments": 0, "cents": 0},
+        "counted_twice": {"events": events, "cents": events * MADE_UP_CENTS},
+        "money_off_cents": events * MADE_UP_CENTS,
+    }
+    return {"at_utc": gate.utc(at), "outcome": "failed", "measures": measures, "made_up": True}
+
+
 def main(timeout: float = gate.WAIT_SECONDS, sleep: Callable[[float], None] = time.sleep) -> int:
     print(BANNER, flush=True)  # at once, even into a pipe: the demo then waits
     folder = Path(tempfile.mkdtemp(prefix="klaxon-gate-demo-"))
@@ -96,7 +115,22 @@ def main(timeout: float = gate.WAIT_SECONDS, sleep: Callable[[float], None] = ti
     deployer.deploy(LEDGER, NAIVE, by="the gate demo: a made-up bad deploy")
     print(f"Folder: {clean_text(str(folder))}", flush=True)
     print("The made-up ledger consumer runs LEDGER_HANDLER=naive, from a made-up bad deploy.\n", flush=True)
-    outcome = gate.act(folder, made_up_diagnosis(), deployer, ALERT, timeout=timeout, sleep=sleep)
+    started = time.time()
+    clock = damage_clock.Clock(
+        folder, lambda: made_up_reading(started), decided=lambda: (folder / gate.DECISION).exists()
+    )
+    try:  # the clock starts with the reading at the request, right before it is saved, as a gated run's
+        outcome = gate.act(
+            folder,
+            made_up_diagnosis(),
+            deployer,
+            ALERT,
+            timeout=timeout,
+            sleep=sleep,
+            before_asking=lambda: clock.start(made_up_reading(started)),
+        )
+    finally:
+        clock.stop()
     _, environment = docker.containers[LEDGER]
     print(f"\nOutcome: {outcome.result}: {outcome.detail}")
     print(f"The made-up ledger consumer now runs LEDGER_HANDLER={environment['LEDGER_HANDLER']}.")
