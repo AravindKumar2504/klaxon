@@ -370,6 +370,9 @@ LEFT_OUT = ("rate_limit_event",)
 # codes that say so (api_error, api_error_type, the status); the details count what it left out.
 LIMIT_ERRORS, LIMIT_TYPES = ("usage_limit_reached",), ("rate_limit_error",)
 LIMIT_SAID = "the seat's usage limit was reached (its reset time and Claude Code's own words are left out)"
+# A rate limit that is not the seat's usage limit (week 8, item 5's review): an event with rate_limit_error alone, and
+# neither usage_limit_reached nor the limit's state. Its words are left out the same way; they say less.
+RATE_LIMIT_SAID = "a rate limit refused the call (Claude Code's own words are left out)"
 
 
 def _about_the_limit(event: Mapping) -> bool:
@@ -382,19 +385,32 @@ def _about_the_limit(event: Mapping) -> bool:
     )
 
 
+def _the_seats_limit(event: Mapping) -> bool:
+    """Whether an event about a limit says it is the seat's usage limit: by its code, or by the limit's state. An
+    ordinary rate limit (rate_limit_error alone) is not."""
+    params = event.get("api_error_params")
+    return event.get("api_error") in LIMIT_ERRORS or (isinstance(params, dict) and "rate_limit_info" in params)
+
+
+def limit_said(event: Mapping) -> str:
+    """How a recording and an error say an event about a limit: the seat's usage limit only when the event says so."""
+    return LIMIT_SAID if _the_seats_limit(event) else RATE_LIMIT_SAID
+
+
 def _without_the_limit(event: dict) -> tuple[dict, int]:
-    """An event about the seat's limit as a recording keeps it: no api_error_params, and each of its texts said as
-    LIMIT_SAID. Also how many texts it replaced."""
+    """An event about a limit as a recording keeps it: no api_error_params, and each of its texts said as limit_said
+    says. Also how many texts it replaced."""
+    said = limit_said(event)
     kept = {key: value for key, value in event.items() if key != "api_error_params"}
     replaced = 0
     if isinstance(kept.get("result"), str):
-        kept["result"], replaced = LIMIT_SAID, 1
+        kept["result"], replaced = said, 1
     message = kept.get("message")
     if isinstance(message, dict) and isinstance(message.get("content"), list):
         parts = []
         for part in message["content"]:
             if isinstance(part, dict) and isinstance(part.get("text"), str):
-                part, replaced = part | {"text": LIMIT_SAID}, replaced + 1
+                part, replaced = part | {"text": said}, replaced + 1
             parts.append(part)
         kept["message"] = message | {"content": parts}
     return kept, replaced
@@ -624,7 +640,7 @@ class ClaudeCode:
             subtype = clean_text(str(result.get("subtype")), 60)
             said = _said(result.get("result") or result.get("errors"))
             if _about_the_limit(result):  # its words give the reset time (his choice, 2026-11-20)
-                said = f": {LIMIT_SAID}"
+                said = f": {limit_said(result)}"
             raise ModelError(f"Claude Code reported an error ({subtype}){said}")
         if run.exit_code != 0 and not run.lingered:  # a reply complete before Klaxon stopped it still counts
             raise ModelError(f"Claude Code exited with code {run.exit_code}{_said(stderr, last=True)}")
