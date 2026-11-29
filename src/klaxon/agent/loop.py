@@ -232,6 +232,9 @@ class RunResult:
     seconds: float
     trace: Path
     sent_back: tuple[str, ...] = ()  # the checks that sent a diagnosis back in this run (week 6)
+    # The multi-agent loop's review of the diagnosis it took (week 8, item 5; klaxon.agent.team): its status, and the
+    # reviewer's problems and why, when there are any. None: a single loop's run, or a run with no diagnosis.
+    review: dict | None = None
 
 
 # What the model is told.
