@@ -305,5 +305,5 @@ def shown(readings: Sequence[Mapping], now: float) -> dict | None:
     if not readings:
         return None
     latest = readings[-1]
-    kept = {key: latest[key] for key in ("seq", "at_utc", "outcome", "measures", "why") if key in latest}
+    kept = {key: latest[key] for key in ("seq", "at_utc", "outcome", "measures", "failed", "why") if key in latest}
     return kept | {"age_seconds": max(0, int(now - (_seconds(latest.get("at_utc")) or now))), "readings": len(readings)}
