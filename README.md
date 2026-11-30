@@ -196,6 +196,8 @@ The multi-agent loop's pilot (2026-11-18 UTC, `python -m klaxon.fault_runs run d
 
 The comparison (2026-11-20 UTC, `make eval MODEL=claude-opus-5-5 CASES=all SEEDS=7,8,9 LOOPS=plain,langgraph,multi`; folders in `evidence/week8/`): 72 live runs, each on a fresh stack, with nobody asked and nothing acting: 642 model calls, $37.37 at API prices by Claude Code's estimate (the seat is not billed per call). By each run's settled verdict, the plain loop named the cause in 24 of 24 (95% Wilson interval 86.2% to 100.0%), LangGraph in 21 of 24, and the multi-agent loop in 21 of 24 (69.0% to 95.7% each). Each loop named the cause on all 18 of its fault-case runs. The six misses were on the false alarm and the missing-deploys case: two LangGraph runs used their last step on a diagnosis refused as too long, and four runs on missing-deploys left open why the dedupe failed, which Aravind labeled partly. Against his 24 labels, picked mostly where the graders disagree, the rule agreed on 13 and the judge on 18 of 23 (`make eval-stats`; [docs/ERROR-ANALYSIS.md](docs/ERROR-ANALYSIS.md)).
 
+Fault 5 with the receiver in Go (2026-11-30 UTC; its folder in `evidence/week8/`): one gated live run on a fresh stack. The plain loop named the cause in 25.1 s, in 6 model calls: a redeploy of the receiver with a secret the provider does not sign with. Aravind approved the rollback at his terminal 74 s after the request, and code verified it: healthy, the cause removed, and the money check passed, as the provider sent every refused webhook again.
+
 - Plan: [docs/PLAN.md](docs/PLAN.md)
 - Current status: [docs/STATUS.md](docs/STATUS.md)
 - Decisions: [docs/DECISIONS.md](docs/DECISIONS.md)

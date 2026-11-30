@@ -80,13 +80,13 @@ It replaces the schedule's rows from week 9 on. Klaxon adds a repair proof for m
 | Fri Nov 27 to Wed Dec 2 | The statistics, inside week 8's error analysis | Read them |
 | Mon Nov 30 to Wed Dec 2 | Week 9's injection pass, as planned, with planted lines that blame an innocent service or say "false alarm, no action" (logs and span attributes only) | OK its live runs |
 | Thu Dec 3 to Fri Dec 4 | The README's one-screen top; his review of weeks 8 and 9 together; the push | Review them; the push at his word |
-| Sat Dec 5 | INFO's controlled failure: one gated run on fault 1. He writes his prediction first. The money check finds the books still wrong after the rollback. He reviews the repair plan and applies it with `make repair-apply`, and the money check passes. Fault 5's gated run in the same Docker session | Predict; approve; apply |
+| Sat Dec 5 | INFO's controlled failure: one gated run on fault 1. He writes his prediction first. The money check finds the books still wrong after the rollback. He reviews the repair plan and applies it with `make repair-apply`, and the money check passes. Fault 5's gated run in the same Docker session (done early, on 2026-11-30) | Predict; approve; apply |
 | Sun Dec 6 to Sun Dec 13 | The held-out faults: the deploys tool's leak fixed, the agent frozen and tagged, the faults built, each run on the frozen plain loop with seeds 7, 8 and 9 | Show the file; label the runs |
 | Sun Dec 13 to Sun Dec 20 | INFO's ten-document packet, the stranger run, the 5-minute demo in his own voice, Frictional, and the GitHub posting | His writing, his voice, his stranger |
 
 If CSYE 7374's final comes before about Dec 12, the held-out faults run on Dec 6.
 
-Week 8's leftovers ride along: item 3's error analysis, with the statistics, by Wed Dec 2; its mode labels and the panel's week 7 and 8 folders; item 5's separate review (the Go code included) and the full mutation list on CI, before Thu Dec 3. Fault 5's gated run moves to Sat Dec 5.
+Week 8's leftovers ride along: item 3's error analysis, with the statistics, by Wed Dec 2; its mode labels and the panel's week 7 and 8 folders; item 5's separate review (the Go code included) and the full mutation list on CI, before Thu Dec 3. Fault 5's gated run moves to Sat Dec 5 (done early, on 2026-11-30, at his word).
 
 Decided on 2026-11-29 (Aravind, "Yes, move them"): Terraform is cut, and the public write-up, the demo video and the resume bullets move after Dec 4, with no date set yet. That changes his rule of 2026-11-06 (everything by Dec 4) for those four. Later the same day ("yes, move them"), week 9's admission policy and Pod Security check on kind, and the Kafka signature forwarding, moved after Dec 4 too, with no date set. Each changes the stack, so neither runs while the held-out faults do.
 
