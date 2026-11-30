@@ -1195,3 +1195,16 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
   - L3: when the time runs out in the roles' phase, or when a plain run's rollback send-back meets the time limit, a replay (which takes no time) can take the other branch and report "Not reproduced". It is never a false pass, and no saved run is affected: each ended in 60 to 175 s of its 600. A replay clock that follows the recorded times would close it; not worth it before the freeze.
   - Nit c: a replay uses the code's ROLE_STEPS, not the number the run recorded. A run recorded with another number would not reproduce (never a false pass); all 28 saved runs recorded 4, the code's.
 - **What stays as it was, on purpose.** The 28 saved multi-agent runs replay as before; their saved traces keep the old `earlier_turns_changed` marks (evidence stays as saved).
+
+## 2026-11-30 (fault 5's gated run, moved up; the judge on OpenHands' two diagnoses)
+
+- **"lets do this now"** (Aravind, 2026-11-30 UTC, of week 8, item 2's gated run on fault 5, planned for Sat Dec 5 beside the controlled failure). Run the same night, with Docker on only for it, on a fresh stack with the Go receiver. He approved request r-2c4d at his own terminal, and code verified the rollback (STATUS, Week 8, item 2).
+- **A default, for his review:** run in the pilot's form, with `--evidence-dir evidence/week8`, so it is saved with week 8's runs; `make investigate-fault` would have saved it to `evidence/week4/`. The steps and tool calls are the pilot's and the evaluation's: 10 and 8.
+- **The judge on OpenHands' two diagnoses: "lets do this"** (Aravind, 2026-11-30 UTC). 2 calls on his seat, for CSYE 7374 only, as OpenHands ran on a local model. Each run named directly: a folder walked passes OpenHands' runs over since the week 8 review, so nothing of theirs reaches his labels. No label of his is planned on them, so seed 8, where the rule and the judge differ, stays unsettled (STATUS, Week 8, item 4).
+
+## 2026-11-30 (his review: week 8, and week 9's items 1 and 2)
+
+- **Week 8: "Accept"**, after the six review commands, run in his own terminal, each printing what it should, and the walkthrough's first two parts (the multi-agent loop with the review's fixes, the Go receiver). He ended the walkthrough there ("review done").
+- **Week 9's items 1 and 2: "Accept"**, at their Monday checkpoint: the repair proof ships as built, not as a written proposal only. He ran `make repair-demo` (applied and undone, typing the plan's id each time) and `make gate-demo` (the damage clock under the request; he denied it).
+- **The defaults: "Keep them all"**: the review's (2026-11-29), week 9's (j) to (s), and the fault 5 run's (2026-11-30).
+- **"Commit; merge when CI passes."** Tonight's run, the two judgments and these docs are committed; `main` is fast-forwarded to the review branch and pushed once CI's full run (46378718320) passes, after a privacy scan.

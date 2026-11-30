@@ -1405,7 +1405,7 @@ Every step goes to the run's repair log, `repair-log.jsonl`, not the gate's log 
 - The limits. A repair stopped between its commit and its last log line leaves no record; each reversal's description names the plan. Any process running as you can type the id or write the files, as with `make approve`. The stack test ran on 2026-11-29, at your word: 6 passed on PostgreSQL, and both stack mutants were caught.
 - What a separate review found, and what changed (`DECISIONS.md`, 2026-11-29): on PostgreSQL every apply and undo would have been refused (psycopg will not fetch from an INSERT that returns no rows); the provider's records were read before the books; the undo trusted its record; the repair's steps went to the gate's log. All fixed, with tests.
 
-**Your review on Mon Nov 30** (about an hour, offline unless you choose step 6).
+**Your review on Mon Nov 30** (about an hour, offline unless you choose step 6). Done on 2026-11-30: you ran both demos and accepted items 1 and 2.
 1. Read this section.
 2. `make test`. Expect "3883 passed, 2 skipped, 117 deselected, 10 xfailed" (measured at `2cae166`, in about a minute).
 3. `make repair-demo`, in the app's Terminal panel. Type the plan's id at each question (twice). Expect the money check FAILED before the repair (one event posted 2 times), PASSED after it, a late copy of the webhook "200, already_processed", and FAILED again after the undo, with the same money off as before. Then open the demo folder's `repair-log.jsonl`.
@@ -1437,8 +1437,8 @@ If item 1 is not reviewed by Monday, the plan says the written proposal ships in
 **What the live runs showed** (your OK each time).
 - *The pilot:* fault 1 three times on the multi-agent loop. Each named the cause by the rule. You approved one rollback, code verified it, and the money stayed wrong (36 events counted more than once), as a rollback repairs nothing.
 - *The comparison:* by settled verdict, plain 24 of 24, LangGraph 21, multi-agent 21. Every loop named the cause on all 18 fault runs; the six misses are on the false alarm and missing-deploys (`docs/ERROR-ANALYSIS.md`). 642 calls, $37.37 at API prices by Claude Code's estimate.
-- *Fault 5 with the Go receiver:* rehearsed with no model on Compose and kind; the alert fired on both. Its gated run is on Sat Dec 5.
-- *OpenHands (CSYE only):* 6 runs: 4 with no diagnosis, and 2 that miss the cause by the rule. Klaxon's 9 runs on fault 1 each named it.
+- *Fault 5 with the Go receiver:* rehearsed with no model on Compose and kind; the alert fired on both. Its gated run (2026-11-30): the plain loop named the cause in 25 s, you approved the rollback 74 s after the request, and code verified it. The books caught up in under 3 minutes.
+- *OpenHands (CSYE only):* 6 runs: 4 with no diagnosis, and 2 that miss the cause by the rule. The judge (2026-11-30): one misses, one partly, and neither fix fits. Klaxon's 9 runs on fault 1 each named it.
 
 **What the checks found.** The separate review found nothing high. Its medium findings: the loops side by side pooled suites, `--not-run-of` skipped the run that stopped a suite, and in the multi-agent loop a failing revision could replace a passing diagnosis, and the reviewer's verdict never reached the gate. The first two are fixed; the multi-agent ones are with the week 9 chat, as they are agent code (`DECISIONS.md`, 2026-11-29).
 
@@ -1448,7 +1448,7 @@ If item 1 is not reviewed by Monday, the plan says the written proposal ships in
 - *Why compare loops only within one suite?* A comparison suite runs the loops in turn on the same cases, seeds, stack and night, so what changes in between, such as the seat's limits, touches each loop alike. Pooling another night's suite breaks that.
 - *Why did this chat not fix the multi-agent findings?* `docs/HELD-OUT.md` says no chat that saw the note about your held-out faults changes the agent before the freeze. The review fixes are planned, so another chat makes them.
 
-**Your review** (Dec 3 to 4, with week 9): the list is in STATUS, Needs Aravind.
+**Your review (2026-11-30).** You ran the six commands, and each printed what it should. You went through the walkthrough's first two parts, accepted week 8 and week 9's items 1 and 2, and kept every default. `main` follows once CI's full run passes (STATUS, Week 8, "Aravind's review").
 
 ## Week 8, item 5: the agent's fixes from the separate review (2026-11-29)
 
