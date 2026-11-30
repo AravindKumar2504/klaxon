@@ -341,3 +341,32 @@ def test_a_recording_line_still_being_written_is_said_not_fatal(tmp_path):
     answer = client.get(f"/run/{APPROVED_ON_KIND}")
     assert answer.status_code == 200 and "model-recording.jsonl" in html.unescape(answer.text)
     assert client.get(f"/run/{APPROVED_ON_KIND}/state").status_code == 200
+
+
+# The week 8 review (2026-11-29): its finding on the panel, with tests
+
+
+def test_each_role_step_is_marked_by_what_code_did_with_it():
+    # Finding 6: the mark followed `allowed` alone, so a reviewer's "revise" showed nothing and a note code could not
+    # use showed "sent back". The panel keeps the team's words without importing it (it needs LangGraph): this test
+    # keeps them in step.
+    team = pytest.importorskip("klaxon.agent.team")
+    from klaxon.agent import loop
+
+    assert pages._mark({"role": "reviewer", "allowed": True, "decision": team.REVISE}) == " sent back"
+    assert pages._mark({"role": "reviewer", "allowed": True, "decision": team.ACCEPTED}) == ""
+    assert pages._mark({"role": "reviewer", "allowed": True, "decision": team.NO_REVISION}) == ""
+    assert pages._mark({"role": "fixer", "allowed": False, "decision": loop.SENT_BACK}) == " sent back"
+    unused = (team.NO_NOTE, team.UNREVIEWED, team.REVISION_LOST, team.NOT_ASKED)
+    for decision in unused:
+        assert pages._mark({"role": "triage", "allowed": None, "decision": decision.format("x")}) == " not used"
+    # A single loop's steps keep their marks.
+    assert pages._mark({"allowed": None, "decision": "invalid reply: the reply is not one JSON object"}) == " sent back"
+    assert pages._mark({"allowed": True, "decision": "a read-only tool on the allow-list, within the budgets"}) == ""
+
+
+def test_the_pilot_run_whose_reviewer_sent_the_diagnosis_back_shows_it(client):
+    raw = client.get("/run/2026-11-18T050028Z_gated-run_duplicate-delivery").text
+    text = html.unescape(re.sub(r"<[^>]+>", "", raw))
+    assert re.search(r"12\. reviewer: review [\d.-]+ s sent back", text)
+    assert re.search(r"1\. triage: triage [\d.-]+ s(?! sent back| not used)", text)

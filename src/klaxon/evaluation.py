@@ -766,6 +766,8 @@ def run_row(folder: Path) -> dict:
         "kind": case.get("kind") or (known.kind if known else FAULT),
         "mode": _mode(saved),
         "loop_kind": str(saved.get("loop_kind", loop.PLAIN)),  # week 6; runs saved before name none: the plain loop
+        # The suite it ran in, when it sits in a suite's folder (the week 8 review): the loops go side by side per suite.
+        "suite": folder.parent.name if (folder.parent / SUITE_FILE).is_file() else None,
         "seed": (saved.get("traffic_settings") or {}).get("seed"),
         "model": asked_for or (used["models"][0] if len(used["models"]) == 1 else None),
         "answered_by": used["models"],
@@ -983,18 +985,24 @@ def _loop_order(kind: str) -> int:
 
 
 def compare_loops(rows: Sequence[Mapping]) -> list[dict]:
-    """The loops side by side (week 8, item 3): for each model and mode run on more than one loop, each loop's runs
-    counted by their settled verdicts, in all and case by case."""
+    """The loops side by side (week 8, item 3): for each suite, model and mode run on more than one loop, each loop's
+    runs counted by their settled verdicts, in all and case by case. Only within one suite: a comparison suite runs
+    the loops in turn, on the same cases, seeds, stack and night, and that is what makes them comparable. Runs from
+    other suites, or from no suite, are never pooled into it (the week 8 review: week 6's suites and week 8's pilot
+    had joined the comparison)."""
     groups: dict[tuple, dict[str, list[Mapping]]] = {}
     for row in rows:
-        groups.setdefault((row["model"] or "unknown", row["mode"]), {}).setdefault(row["loop_kind"], []).append(row)
+        if row.get("suite") is None:
+            continue
+        key = (row["suite"], row["model"] or "unknown", row["mode"])
+        groups.setdefault(key, {}).setdefault(row["loop_kind"], []).append(row)
     out = []
-    for (model, mode), by_loop in sorted(groups.items()):
+    for (suite, model, mode), by_loop in sorted(groups.items()):
         if len(by_loop) < 2:
             continue
         names = {row["case"] for loop_rows in by_loop.values() for row in loop_rows}
         order = [name for name in CASES if name in names] + sorted(names - set(CASES))
-        entry: dict = {"model": model, "mode": mode, "cases": order, "loops": []}
+        entry: dict = {"suite": suite, "model": model, "mode": mode, "cases": order, "loops": []}
         for kind in sorted(by_loop, key=_loop_order):
             loop_rows = by_loop[kind]
             loop_ran = [row for row in loop_rows if row["not_run"] is None]
@@ -1106,8 +1114,8 @@ def pick(paths: Sequence[Path], total: int, seed: int = PICK_SEED, passed_over: 
 
 
 def loops_markdown(found: Mapping) -> list[str]:
-    """The report's lines for the loops side by side (week 8, item 3): none when no model and mode ran on more than one
-    loop, or for a report made before there was this view."""
+    """The report's lines for the loops side by side (week 8, item 3): none when no suite ran more than one loop, or for
+    a report made before there was this view."""
     if not found.get("loops"):
         return []
     lines = ["", "## The loops side by side"]
@@ -1115,7 +1123,7 @@ def loops_markdown(found: Mapping) -> list[str]:
         words = [LOOP_WORDS.get(e["loop_kind"], _cell(e["loop_kind"]) + " loop") for e in entry["loops"]]
         lines += [
             "",
-            f"{_cell(entry['model'])}, {_cell(entry['mode'])}:",
+            f"{_cell(entry['model'])}, {_cell(entry['mode'])}, in {_cell(entry.get('suite') or 'one suite')}:",
             "",
             "| Loop | Runs | Named the cause | Partly | Misses the cause | No diagnosis | Unsettled | Labeled by Aravind"
             " | Median s to diagnose | Median calls | Model calls | Cost |",
@@ -1134,7 +1142,8 @@ def loops_markdown(found: Mapping) -> list[str]:
             lines.append(f"| {_cell(name)} | " + " | ".join(cells) + " |")
     lines += [
         "",
-        "Named the cause, side by side: of the runs that ran, by each run's settled verdict: Aravind's where he gave one;"
+        "Side by side: only the runs of one suite, which ran the loops in turn. Named the cause: of the runs that ran,"
+        " by each run's settled verdict: Aravind's where he gave one;"
         " else the rule's, where the judge gave the same. Unsettled: the judge's verdict is held back or missing, or it"
         " differs from the rule's on a run he has not labeled. A run with no diagnosis names nothing.",
     ]
@@ -1161,8 +1170,10 @@ def markdown(found: Mapping) -> str:
             if suite["stopped"]:
                 said += f"; it stopped {_cell(suite['stopped'])}"
             if suite["not_run"]:
-                said += "; not run: " + ", ".join(
-                    f"{_cell(r.get('case'))} seed {r.get('seed')}" for r in suite["not_run"]
+                said += "; not run: " + ", ".join(  # with its loop, in a comparison (the week 8 review)
+                    f"{_cell(r.get('case'))} seed {r.get('seed')}"
+                    + (f" on the {LOOP_WORDS.get(r['loop'], _cell(r['loop']) + ' loop')}" if r.get("loop") else "")
+                    for r in suite["not_run"]
                 )
             lines.append(said + ".")
     for model in sorted({entry["model"] for entry in found["summary"]}):
@@ -1345,24 +1356,49 @@ def _loops(text: str) -> tuple[str, ...]:
 
 
 def rest_of(folder: Path) -> tuple[dict, list[tuple[Case, int, str]]]:
-    """An earlier suite, and what it left not run (week 8): its cases, seeds and loops, in its order, for a suite that
-    runs only those. Refused when its runs were made another way than this version's, or it left nothing."""
+    """An earlier suite, and what it left to run (week 8): each run it planned whose run did not run, by the report's
+    own test (not_run), in its order, with its case, seed and loop. So the run that stopped a suite (the model could not
+    answer, the tools could not start) is run again, and so is one never started, or left by a suite stopped hard (the
+    week 8 review: the run that stopped a suite was never run again). Refused when its runs were made another way than
+    this version's, when it left nothing, or when a suite in the same folder already ran its rest: then run that
+    suite's rest instead."""
     saved = json.loads((folder / SUITE_FILE).read_text())
-    if not isinstance(saved, dict) or not isinstance(saved.get("not_run"), list):
-        raise ValueError(f"{folder.name}'s {SUITE_FILE} does not list what it did not run")
+    if not isinstance(saved, dict) or not isinstance(saved.get("planned"), list):
+        raise ValueError(f"{folder.name}'s {SUITE_FILE} does not list what it planned")
     version = saved.get("evaluation_version", 1)
     if version != VERSION:
         raise ValueError(f"{folder.name} ran version {version} of the evaluation, not version {VERSION}")
+    for other in _subfolders(folder.parent):
+        if other == folder or not (other / SUITE_FILE).is_file():
+            continue
+        try:
+            theirs = json.loads((other / SUITE_FILE).read_text())
+        except (OSError, ValueError):
+            continue
+        if isinstance(theirs, dict) and Path(str(theirs.get("rest_of") or "")).name == folder.name:
+            raise ValueError(f"{folder.name}'s rest was run already, by {other.name}: run that suite's rest instead")
+    ran = set()
+    for child in _subfolders(folder):
+        if not (child / fault_runs.RUN_FILE).is_file() or "_rehearsal_" in child.name:
+            continue
+        try:
+            row = run_row(child)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise ValueError(f"{folder.name}'s run {child.name} cannot be read: {type(exc).__name__}") from exc
+        if row["not_run"] is None:
+            ran.add((row["case"], row["seed"], row["loop_kind"]))
     made_on = saved.get("loop_kind", loop.PLAIN)
     planned = []
-    for entry in saved["not_run"]:
+    for entry in saved["planned"]:
         kind = entry.get("loop", made_on) if isinstance(entry, dict) else None
         seed = entry.get("seed") if isinstance(entry, dict) else None
         if kind not in loop.LOOPS or not isinstance(seed, int) or isinstance(seed, bool) or seed < 0:
             raise ValueError(
                 f"{folder.name}'s {SUITE_FILE} lists a run Klaxon cannot plan: {clean_text(str(entry), 200)}"
             )
-        planned.append((get_case(str(entry.get("case"))), seed, kind))
+        case = get_case(str(entry.get("case")))
+        if (case.name, seed, kind) not in ran:
+            planned.append((case, seed, kind))
     if not planned:
         raise ValueError(f"{folder.name} left nothing not run")
     return saved, planned

@@ -9,11 +9,12 @@ only what an earlier one left not run, in its order. Where the runs go. The mode
 import json
 import os
 import re
+import shutil
 import subprocess
 
 import pytest
 
-from klaxon import evaluation, fault_runs
+from klaxon import evaluation, fault_runs, grading
 from klaxon.agent import loop
 from klaxon.agent.model import ScriptedModel
 from tests.agent.test_loop import Served, tool
@@ -158,6 +159,7 @@ def test_a_suite_goes_to_week_8s_folder_by_default():
 def saved_suite(folder, not_run, **over):
     folder.mkdir(parents=True)
     suite = {"evaluation_version": evaluation.VERSION, "model": "claude-opus-5-5", "not_run": not_run} | over
+    suite.setdefault("planned", list(not_run))  # a suite that started none of what it planned
     (folder / evaluation.SUITE_FILE).write_text(json.dumps(suite))
     return folder
 
@@ -210,6 +212,40 @@ def test_a_suite_of_what_another_left_is_refused_before_anything_is_touched(
     assert said in capsys.readouterr().err and not out.exists() and "fresh stack" not in world.calls
 
 
+def test_the_run_that_stopped_a_suite_is_planned_again_and_one_that_ran_is_not(monkeypatch, tmp_path):
+    # The week 8 review (2026-11-29): the run that stopped a suite (here, the model could not answer) has an outcome, so
+    # it was never in not_run, and --not-run-of never ran it again. The rest is now what was planned, minus what ran.
+    assert "model_error" in evaluation.NOT_RUN
+    planned = [
+        {"case": "duplicate-delivery", "seed": 7, "loop": kind} for kind in (loop.PLAIN, loop.LANGGRAPH, loop.MULTI)
+    ]
+    earlier = saved_suite(tmp_path / "earlier", [planned[2]], planned=planned, loop_kinds=list(loop.LOOPS))
+    for kind in (loop.PLAIN, loop.LANGGRAPH):
+        source = next(WEEK8.glob(f"*_duplicate-delivery_seed7_{kind}"))
+        copy = earlier / source.name
+        shutil.copytree(source, copy)
+        if kind == loop.LANGGRAPH:  # it stopped the suite
+            saved = json.loads((copy / fault_runs.RUN_FILE).read_text())
+            saved["loop"] = saved["loop"] | {"reason": "model_error", "detail": "the seat's limit"}
+            (copy / fault_runs.RUN_FILE).write_text(json.dumps(saved))
+    _, rest = evaluation.rest_of(earlier)
+    assert [(case.name, seed, kind) for case, seed, kind in rest] == [
+        ("duplicate-delivery", 7, loop.LANGGRAPH),
+        ("duplicate-delivery", 7, loop.MULTI),
+    ]
+
+
+def test_a_suites_rest_is_run_once(monkeypatch, tmp_path, capsys):
+    # The week 8 review: naming the same suite twice ran its rest twice, and a report then counted those runs twice.
+    world = DockerStack()
+    patch_loops(monkeypatch, world)
+    earlier = saved_suite(tmp_path / "earlier", [{"case": "false-alarm", "seed": 7}])
+    saved_suite(tmp_path / "later_rest", [], rest_of=str(earlier))
+    out = tmp_path / "out"
+    assert evaluation.main(["run", "--not-run-of", str(earlier), "--evidence-dir", str(out)]) == 2
+    assert "rest was run already, by later_rest" in capsys.readouterr().err and not out.exists()
+
+
 # make eval
 
 
@@ -238,8 +274,8 @@ WEEK8 = evaluation.REPO / "evidence" / "week8" / "2026-11-20T161208Z_suite_claud
 
 
 def row_of(loop_kind, case="duplicate-delivery", **over):
-    """A made-up report row: diagnosed, the rule and the judge agreeing that it names the cause, not labeled."""
-    made_up = {"model": "m", "mode": "evaluation", "loop_kind": loop_kind, "case": case, "not_run": None}
+    """A made-up report row: in suite "s", diagnosed, the rule and the judge agreeing that it names the cause, not labeled."""
+    made_up = {"model": "m", "mode": "evaluation", "loop_kind": loop_kind, "case": case, "not_run": None, "suite": "s"}
     made_up |= {"diagnosed": True, "verdict": "names the cause", "judge": "names the cause", "aravind": None}
     made_up |= {"diagnosis_seconds": 10.0, "calls": 2, "cost_usd": 0.5}
     return made_up | over
@@ -295,6 +331,46 @@ def test_the_page_shows_the_loops_side_by_side_and_an_unsettled_run_never_as_a_m
     assert (
         evaluation.loops_markdown({"loops": []}) == [] and evaluation.loops_markdown({}) == []
     )  # a report from before
+
+
+def test_the_loops_go_side_by_side_only_within_one_suite():
+    # The week 8 review (2026-11-29): the side by side grouped by model and mode alone, so week 6's suites and week 8's
+    # pilot joined the comparison on any report that read a week's folder (the panel's default page among them).
+    rows = [row_of(loop.PLAIN), row_of(loop.MULTI), row_of(loop.PLAIN, suite="t"), row_of(loop.MULTI, suite="t")]
+    rows += [row_of(loop.MULTI, suite=None), row_of(loop.LANGGRAPH, suite="u")]  # no suite; one loop alone in a suite
+    found = evaluation.compare_loops(rows)
+    assert [(entry["suite"], [e["runs"] for e in entry["loops"]]) for entry in found] == [("s", [1, 1]), ("t", [1, 1])]
+    page = "\n".join(evaluation.loops_markdown({"loops": found}))
+    assert "m, evaluation, in s:" in page and "m, evaluation, in t:" in page and "Side by side: only the runs" in page
+
+
+def test_a_weeks_folder_sets_only_the_comparison_suite_side_by_side():
+    # evidence/week8 also holds the multi-agent pilot (a suite of one loop, and gated runs in no suite).
+    found = evaluation.report([WEEK8.parent], show_judge=True)
+    (entry,) = found["loops"]
+    assert entry["suite"] == WEEK8.name and [e["runs"] for e in entry["loops"]] == [24, 24, 24]
+    assert {row["suite"] for row in found["runs"] if row["loop_kind"] == loop.MULTI} >= {WEEK8.name, None}
+
+
+def test_a_folder_walked_yields_no_other_agents_runs_and_one_named_is_taken():
+    # The week 8 review: the pick, the judge and his labels walked into evidence/week8/openhands/ (a local model's runs,
+    # for CSYE 7374 only), where the report never went. A folder walked now yields only Klaxon's own loops' runs.
+    assert grading.KLAXON_LOOPS == loop.LOOPS
+    walked = grading.run_folders([WEEK8.parent])
+    assert walked and not [folder for folder in walked if folder.parent.name == "openhands"]
+    named = sorted((WEEK8.parent / "openhands").glob("*_openhands"))[0]
+    assert grading.run_folders([named]) == [named] and grading.run_folders([named.parent]) == []
+
+
+def test_the_suites_line_names_the_loop_of_each_run_not_run(tmp_path):
+    # The week 8 review: a comparison's three runs of one case and seed looked alike there.
+    left = [
+        {"case": "false-alarm", "seed": 7, "loop": loop.MULTI},
+        {"case": "false-alarm", "seed": 7, "loop": loop.PLAIN},
+    ]
+    suite = saved_suite(tmp_path / "s", left, stopped="interrupted before the first run")
+    page = evaluation.markdown(evaluation.report([suite]))
+    assert "not run: false-alarm seed 7 on the multi-agent loop, false-alarm seed 7 on the plain loop." in page
 
 
 def test_the_72_runs_side_by_side_by_his_labels_and_the_graders_as_saved():
