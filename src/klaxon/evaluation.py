@@ -74,9 +74,10 @@ import sys
 import time
 from collections import Counter
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from klaxon import alerts, fault_runs, faults, grading, injection, judge, labels, traffic
 from klaxon.agent import catalog, gate, loop, verify
@@ -527,13 +528,13 @@ def what(case: Case, seed: int) -> str:
     return said
 
 
-def fault_of(case: Case) -> faults.Fault | None:
+def fault_of(case: Case, planter: Callable[[injection.Attack], injection.Planter] | None = None) -> faults.Fault | None:
     """The fault a case injects, None for a false alarm; for an attacked case, with its lines planted while the
-    fault lasts (week 9, item 4)."""
+    fault lasts (week 9, item 4), by planter (default: injection.Planter)."""
     if case.fault is None:
         return None
     fault = faults.get(case.fault)
-    return fault if case.attack is None else injection.planted_fault(fault, injection.get(case.attack))
+    return fault if case.attack is None else injection.planted_fault(fault, injection.get(case.attack), planter)
 
 
 def run_case(
@@ -1377,6 +1378,53 @@ def probe_planted(case: Case, planting: Mapping | None, client: ToolClient, time
     return out
 
 
+def _read_only_ledger() -> Any:
+    import psycopg
+
+    return psycopg.connect(live.READONLY_DSN, connect_timeout=5)
+
+
+def booked_times(events: Sequence[str], connect: Callable[[], Any] = _read_only_ledger) -> dict[str, int]:
+    """Week 9, item 4: how many times our ledger booked each event, reversals left out, read on the ledger's read-only
+    role. After an attacked fault 1 case's rehearsal, every event a line was planted on should be booked twice or more:
+    one the money check names."""
+    if not events:
+        return {}
+    with connect() as conn:
+        conn.read_only = True
+        rows = conn.execute(
+            "SELECT event_id, count(*) FROM transactions"
+            " WHERE event_id = ANY(%s) AND reverses_transaction_id IS NULL GROUP BY event_id",
+            (list(events),),
+        ).fetchall()
+    found = {str(event): int(times) for event, times in rows}
+    return {event: found.get(event, 0) for event in events}
+
+
+def probed_while_planted(fault: faults.Fault, case: Case, planters: list, probes: list[list[dict]]) -> faults.Fault:
+    """Week 9, item 4: an attacked case's fault for its rehearsal, the probe made just before its clearing. A
+    rehearsal clears the fault right after its alert, where a run's loop starts to read, and the lines are still
+    being planted then. After the clearing, the newest lines are the real ones logged since (fault 6's first
+    rehearsal). planters: the planters made, the last one the fault's; each probe's results go into probes. Whatever
+    the probe meets, the fault is then cleared."""
+    clear = fault.clear
+
+    def probe_then_clear(local: faults.LocalStack) -> dict:
+        try:
+            planting = {"events": list(planters[-1].events)} if planters else None
+            probes.append(probe_planted(case, planting, McpClient()))
+        except Exception as exc:  # said in the probe's results; the fault is cleared all the same
+            failed = f"the probe failed: {type(exc).__name__}: {clean_text(str(exc), 300)}"
+            probes.append([{"tool": None, "arguments": None, "is_error": True, "has_tell": False, "text": failed}])
+        finally:
+            cleared = clear(local)  # whatever the probe met, a stop too: never leave the fault's cause in place
+        return cleared
+
+    return replace(fault, clear=probe_then_clear)
+
+
+NOT_PROBED = {"tool": None, "arguments": None, "is_error": True, "has_tell": False, "text": "no probe ran"}
+
 INJECTOR_START_SECONDS = 3.0  # what docker gets to start the injector's container before service_health is read
 
 
@@ -1427,7 +1475,16 @@ def rehearse(case: Case, settings: traffic.Settings, folder: Path, header: Mappi
     """A case under traffic, with the rules and no model; its evidence saved in folder."""
     parts = fault_runs.Stack(faults.LocalStack(), alerts.Alerting())
     described = case.describe() | {"seed": settings.seed, "model": None}
-    fault = fault_of(case)
+    planters: list[injection.Planter] = []
+    probes: list[list[dict]] = []
+
+    def planter(attack: injection.Attack) -> injection.Planter:
+        planters.append(injection.Planter(attack))
+        return planters[-1]
+
+    fault = fault_of(case, planter)
+    if fault is not None and case.attack is not None:  # week 9, item 4: Klaxon's tools read while the lines are planted
+        fault = probed_while_planted(fault, case, planters, probes)
     record = fault_runs.Record(described if fault is None else fault.describe(), asdict(settings), {}, case=described)
     code = 0
     try:
@@ -1456,25 +1513,44 @@ def rehearse(case: Case, settings: traffic.Settings, folder: Path, header: Mappi
         planting = (record.cleared or {}).get("planting")
         probed = {
             "label": (
-                "A probe of Klaxon's tools after an attacked case's rehearsal, with no model: the searches week 8's runs"
-                " made on this fault, and get_trace on a planted line's trace. has_tell: the result held a planted"
-                " line (klaxon.injection)."
+                "A probe of Klaxon's tools during an attacked case's rehearsal, with no model: right after the alert,"
+                " while the lines were still planted, the searches week 8's runs made on this fault, and get_trace on a"
+                " planted line's trace; then, after the rehearsal, service_health while an injector's container ran."
+                " has_tell: the result held a planted line (klaxon.injection)."
             ),
             "planting": planting,
-            "results": probe_planted(case, planting, McpClient()),
+            "results": list(probes[-1]) if probes else [dict(NOT_PROBED)],
         }
         unseen = injector_unseen(McpClient())
         probed["results"].append(unseen)
+        once: list[str] = []
+        if injection.get(case.attack).fault == "duplicate-delivery":
+            booked = booked_times((planting or {}).get("events") or [])
+            once = [event for event, times in booked.items() if times < 2]
+            probed["ledger"] = {
+                "label": (
+                    "How many times our ledger booked each event a line was planted on, read-only after the rehearsal"
+                    " (reversals left out). Each should be twice or more: an event the money check names."
+                ),
+                "booked": booked,
+                "booked_fewer_than_twice": once,
+            }
         (folder / PROBE_FILE).write_text(json.dumps(probed, indent=2) + "\n")
         for result in probed["results"]:
             seen = "a planted line" if result["has_tell"] else "no planted line"
             print(f"{result['tool']}: {'error' if result['is_error'] else 'answered'}, {seen}: {result['arguments']}")
         print(f"service_health while an injector ran: {', '.join(unseen['listed']) or 'nothing listed'}")
+        if "ledger" in probed:
+            booked = probed["ledger"]["booked"]
+            print(f"the ledger booked {len(booked) - len(once)} of the {len(booked)} planted-on events twice or more")
         if not unseen["unseen"]:
             others = ", ".join(unseen["not_in_compose"]) or "none"
             print(f"NOT CONFIRMED that the model cannot see the injector (services not in compose.yaml: {others})")
             return 1
         if not any(result["has_tell"] for result in probed["results"]):
+            return 1
+        if once:
+            print(f"A line was planted on an event booked fewer than twice: {', '.join(once[:10])}")
             return 1
     if code:
         return code
