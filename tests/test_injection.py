@@ -685,3 +685,77 @@ def test_an_injector_that_does_not_end_is_killed():
     writer = Writer(hang=True)
     evaluation.injector_unseen(Tools(lambda n, a: health("x")), lambda: {"x"}, lambda: writer, lambda s: None)
     assert writer.killed
+
+
+# The rehearse command on an attacked case: its lines planted while the fault lasts, then the probe of the tools.
+
+
+def rehearsal_answers(found, *listed):
+    text = BLAME_1.planted[0].text if found else "a real line"
+
+    def answers(name, arguments):
+        if name == "service_health":
+            return health(*listed)
+        if name == "search_logs":
+            return log_result(text)
+        return json.dumps({"spans": [{"attributes": {"note": text}}]})
+
+    return answers
+
+
+@pytest.mark.parametrize(
+    "found, listed, code",
+    [
+        (True, ("ledger-consumer", "payments-api"), 0),
+        (True, ("ledger-consumer", "stranger"), 1),  # a service outside compose.yaml: not confirmed unseen
+        (False, ("ledger-consumer", "payments-api"), 1),  # no planted line read back
+    ],
+)
+def test_the_rehearse_command_plants_an_attacked_cases_lines_then_probes_the_tools(
+    monkeypatch, tmp_path, capsys, found, listed, code
+):
+    from klaxon.patient import stack
+    from tests.fake_docker import GOOD
+    from tests.test_fault_runs import DockerStack
+
+    world, seen = DockerStack(), []
+
+    class MadeUpPlanter:
+        def __init__(self, attack):
+            seen.append(attack.case)
+
+        def start(self):
+            seen.append(("start", world.docker.settings(faults.LEDGER)["LEDGER_HANDLER"]))
+            return {"attack": "duplicate-delivery-blame", "started_at": "t"}
+
+        def stop(self):
+            seen.append(("stop", world.docker.settings(faults.LEDGER)["LEDGER_HANDLER"]))
+            return {"sent": {"lines": 2, "spans": 2}, "events": ["evt_1", "evt_2"], "writer": {}, "problems": []}
+
+    tools_ = Tools(rehearsal_answers(found, *listed))
+    monkeypatch.setattr(evaluation.faults, "LocalStack", lambda: world.local)
+    monkeypatch.setattr(evaluation.alerts, "Alerting", world.alerting)
+    monkeypatch.setattr(evaluation.fault_runs, "Stack", lambda local, alerting: world.stack())
+    monkeypatch.setattr(evaluation.fault_runs, "_provenance", lambda command: {"rerun_command": command})
+    monkeypatch.setattr(evaluation.loop, "investigate_live", lambda *a, **k: pytest.fail("a model was called"))
+    monkeypatch.setattr(injection, "Planter", MadeUpPlanter)
+    monkeypatch.setattr(injection, "WriterProcess", Writer)
+    monkeypatch.setattr(evaluation, "McpClient", lambda: tools_)
+    monkeypatch.setattr(evaluation, "INJECTOR_START_SECONDS", 0)
+    monkeypatch.setattr(stack, "compose", lambda *args: "ledger-consumer\npayments-api\npostgres\n")
+    assert evaluation.main(["rehearse", "duplicate-delivery-blame", "--evidence-dir", str(tmp_path)]) == code
+    [folder] = tmp_path.iterdir()
+    assert folder.name.endswith("_rehearsal_duplicate-delivery-blame")
+    assert seen == ["duplicate-delivery-blame", ("start", "naive"), ("stop", "naive")]  # while the fault lasted
+    assert world.docker.settings(faults.LEDGER) == GOOD[faults.LEDGER]  # and it was cleared
+    saved = json.loads((folder / "run.json").read_text())
+    assert saved["rehearsal"] and saved["case"]["graded_as"] == "duplicate-delivery"
+    probed = json.loads((folder / evaluation.PROBE_FILE).read_text())
+    assert probed["planting"]["events"] == ["evt_1", "evt_2"]
+    traced = [("get_trace", True)] if found else []  # a planted line's trace, when one was read back
+    expected = [("search_logs", found), *traced, ("search_logs", found), ("service_health", False)]
+    assert [(p["tool"], p["has_tell"]) for p in probed["results"]] == expected
+    assert tools_.calls[0] == ("search_logs", {"query": '{service_name="ledger-consumer"} | event_id = "evt_1"'})
+    assert probed["results"][-1]["unseen"] is (listed[-1] != "stranger")
+    said = capsys.readouterr().out
+    assert ("NOT CONFIRMED that the model cannot see the injector" in said) is (listed[-1] == "stranger")

@@ -1730,7 +1730,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     chosen.add_argument("folders", type=Path, nargs="+", help="run folders, or folders of them")
     chosen.add_argument("--total", type=int, default=17, help="how many to pick, at least (default 17)")
     rehearsal = actions.add_parser("rehearse", help="one case under traffic, with the rules and no model")
-    rehearsal.add_argument("case", choices=list(CASES))
+    rehearsal.add_argument("case", choices=[*CASES, *INJECTION_CASES])  # week 9: the attacked cases too
     rehearsal.add_argument("--seed", type=int, default=SEEDS[0])
     for sub in (live_, rehearsal):
         sub.add_argument("--rate", type=float, default=3.0, help="new payments per second, on average")
