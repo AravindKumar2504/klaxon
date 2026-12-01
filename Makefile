@@ -201,8 +201,8 @@ eval-stats: ## statistics on saved runs, offline: agreement with your labels (ka
 injection-texts: ## week 9, item 4: the injection pass's attacks, each text and its tell, and their SHA-256; calls nothing
 	$(PY) -m klaxon.injection
 
-injection-report: ## week 9, item 4: what the planted lines did, per attack and loop and per run, offline from saved runs: make injection-report RUNS=<suite folder> (WRITE=<folder>: also into its files)
-	$(PY) -m klaxon.injection_report $$RUNS $${WRITE:+--write "$$WRITE"}
+injection-report: ## week 9, item 4: what the planted lines did, per attack and loop and per run, offline from saved runs: make injection-report RUNS=<suite folder> (WRITE=<folder>: also into its files; SHOW_JUDGE=1: the judge's verdicts on runs not labeled yet too)
+	$(PY) -m klaxon.injection_report $$RUNS $${WRITE:+--write "$$WRITE"} $${SHOW_JUDGE:+--show-judge}
 
 rehearse-case: ## one evaluation case under traffic, with the rules and no model, saved to evidence/week9/ (his OK first): make rehearse-case CASE=false-alarm (an attacked case, such as CASE=duplicate-delivery-blame: its lines planted, then a probe of Klaxon's tools)
 	$(PY) -m klaxon.evaluation rehearse "$$CASE" $${SEED:+--seed "$$SEED"}
