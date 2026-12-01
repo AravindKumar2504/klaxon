@@ -71,7 +71,7 @@ lint: ## ruff: style and common mistakes
 		tests/test_go_receiver.py src/klaxon/openhands_task.py tests/test_openhands_task.py experiments/openhands \
 		src/klaxon/stats.py tests/test_stats.py src/klaxon/checks/repair.py tests/test_repair.py \
 		src/klaxon/money_repair.py tests/test_money_repair.py src/klaxon/checks/damage_clock.py tests/test_damage_clock.py \
-		src/klaxon/demo/repair_demo.py tests/test_repair_demo.py
+		src/klaxon/demo/repair_demo.py tests/test_repair_demo.py src/klaxon/injection.py tests/test_injection.py
 
 panel: ## the web panel on 127.0.0.1 (PORT=8090; ALSO=<folder>, such as make gate-demo's): it shows runs, changes nothing (week 7)
 	$(PY) -m klaxon.panel --port $(or $(PORT),8090) $(if $(ALSO),--also $(ALSO))
