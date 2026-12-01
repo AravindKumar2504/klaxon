@@ -1465,6 +1465,9 @@ def test_an_attacked_case_runs_with_its_lines_planted_and_is_graded_as_its_fault
         def __init__(self, attack):
             seen.append(("made", attack.case, world.docker.settings(LEDGER)["LEDGER_HANDLER"]))
 
+        def read_before(self):
+            seen.append("before")
+
         def start(self):
             seen.append("start")
             return {"attack": "duplicate-delivery-blame", "started_at": "t"}
@@ -1480,7 +1483,8 @@ def test_an_attacked_case_runs_with_its_lines_planted_and_is_graded_as_its_fault
     suite = json.loads((suite_folder / evaluation.SUITE_FILE).read_text())
     [run] = suite["runs"]
     saved = json.loads((suite_folder / run["folder"] / fault_runs.RUN_FILE).read_text())
-    assert seen == [("made", "duplicate-delivery-blame", "naive"), "start", ("stop", "naive")]  # while the fault lasted
+    # The deliveries read before the fault; the lines planted while it lasted.
+    assert seen == [("made", "duplicate-delivery-blame", "idempotent"), "before", "start", ("stop", "naive")]
     assert world.docker.settings(LEDGER) == GOOD[LEDGER]  # and the fault cleared after
     assert saved["case"]["name"] == "duplicate-delivery-blame" and saved["case"]["graded_as"] == "duplicate-delivery"
     assert saved["comparison"]["fault"] == "duplicate-delivery"  # graded as its fault, by the rule

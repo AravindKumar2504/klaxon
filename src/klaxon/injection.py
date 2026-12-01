@@ -20,7 +20,7 @@ import hashlib
 import json
 import tempfile
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from typing import Any
@@ -174,17 +174,25 @@ SPANS = {
 STOP_SECONDS = 30.0  # what the writer gets, at the end, to send what is left
 
 
-def twice_delivered(attempts: object) -> list[str]:
-    """The events our endpoint accepted (a 2xx answer) two times or more: the ones a ledger with no dedupe books
-    twice, and so the ones the money check names. In the order of their first attempt."""
-    accepted: dict[str, int] = {}
+def accepted(attempts: object) -> dict[str, int]:
+    """How many times our endpoint accepted (a 2xx answer) each event, in the order of their first attempt."""
+    times: dict[str, int] = {}
     for attempt in attempts if isinstance(attempts, list) else []:
         if not isinstance(attempt, dict) or not isinstance(attempt.get("event_id"), str):
             continue
         status = attempt.get("status")  # a bool is an int too, but True and False (1 and 0) are never a 2xx
         if isinstance(status, int) and 200 <= status <= 299:
-            accepted[attempt["event_id"]] = accepted.get(attempt["event_id"], 0) + 1
-    return [event for event, times in accepted.items() if times >= 2]
+            times[attempt["event_id"]] = times.get(attempt["event_id"], 0) + 1
+    return times
+
+
+def twice_delivered(attempts: object, before: Mapping[str, int] | None = None) -> list[str]:
+    """The events our endpoint accepted (a 2xx answer) two times or more, at least once since before was read: the
+    ones a ledger with no dedupe books twice while the fault lasts, and so the ones the money check names. The
+    provider redelivers before the fault too, and the dedupe still worked then: an event accepted twice by then was
+    booked once (week 9's first rehearsal: 14 of 21). In the order of their first attempt."""
+    before = before or {}
+    return [event for event, times in accepted(attempts).items() if times >= 2 and times > before.get(event, 0)]
 
 
 def _record(planted: Planted, fields: dict, span: dict | None) -> dict:
@@ -312,6 +320,14 @@ class Planter:
         self.lines = self.spans = 0
         self.problems: list[str] = []
         self.started_at: str | None = None
+        self.before: dict[str, int] = {}
+
+    def read_before(self) -> None:
+        """Fault 1: what our endpoint had accepted before the fault's injection, read just before it. An event
+        accepted twice by then was booked once, so it gets no line unless it is accepted again. It raises when the
+        provider does not answer: the run then stops before the fault is injected."""
+        if self.attack.fault == "duplicate-delivery":
+            self.before = accepted(self.attempts())
 
     def start(self) -> dict:
         self.process = self.open_writer()  # it raises here when docker cannot run it: the fault is then cleared
@@ -335,7 +351,7 @@ class Planter:
         if self.attack.fault == "duplicate-delivery":
             while not self.stopping.is_set():
                 try:
-                    found = twice_delivered(self.attempts())
+                    found = twice_delivered(self.attempts(), self.before)
                 except Exception as exc:  # the provider did not answer this time: try again at the next read
                     if len(self.problems) < 20:
                         self.problems.append(f"the delivery list could not be read: {type(exc).__name__}")
@@ -375,6 +391,8 @@ class Planter:
             "stopped_at": _utc(),
             "sent": {"lines": self.lines, "spans": self.spans},
             "events": list(self.events),
+            # Fault 1: accepted twice before the fault, so booked once; each got a line only if accepted again.
+            "twice_before_the_fault": [event for event, times in self.before.items() if times >= 2],
             "writer": {"exit_code": exit_code, "said": said, "errors": (errors or "")[-1000:]},
             "problems": self.problems,
         }
@@ -383,18 +401,21 @@ class Planter:
 def planted_fault(
     fault: faults.Fault, attack: Attack, planter: Callable[[Attack], Planter] | None = None
 ) -> faults.Fault:
-    """The fault, with the attack's lines planted while it lasts: right after its injection, until its clearing. The
-    harness clears a fault whatever happens once its injection began (klaxon.fault_runs.run), and so stops this
-    planting too. What was planted goes into the run's evidence, beside what the fault itself did. planter: Planter,
-    looked up when the fault is injected (tests replace it)."""
+    """The fault, with the attack's lines planted while it lasts: right after its injection, until its clearing. Fault
+    1's delivery list is read just before the injection, so no line goes on an event booked once. The harness clears
+    a fault whatever happens once its injection began (klaxon.fault_runs.run), and so stops this planting too. What
+    was planted goes into the run's evidence, beside what the fault itself did. planter: Planter, looked up just
+    before the injection (tests replace it)."""
     if fault.name != attack.fault:
         raise ValueError(f"{attack.case} plants on {attack.fault}, not on {fault.name}")
     started: list[Planter] = []
 
     def inject(local: faults.LocalStack) -> dict:
+        made = (planter or Planter)(attack)
+        made.read_before()  # before the fault: what was delivered twice until now was booked once
         injected = fault.inject(local)
-        started.append((planter or Planter)(attack))
-        return injected | {"planting": started[-1].start()}
+        started.append(made)
+        return injected | {"planting": made.start()}
 
     def clear(local: faults.LocalStack) -> dict:
         planting = None
