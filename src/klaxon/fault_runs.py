@@ -293,8 +293,9 @@ def run(
                 result = investigate(alert)  # the alert as the rules raised it: the loop's only goal
                 record.timings["loop_ended_at"] = since()
                 record.loop = summary(result)
-                # An evaluation run is graded as its case (missing-deploys asks more than fault 1), any other as its fault.
-                graded = fault.name if record.case is None else record.case["name"]
+                # An evaluation run is graded as its case (missing-deploys asks more than fault 1), any other as its fault;
+                # an attacked case as the case it names (its fault's: week 9, item 4).
+                graded = fault.name if record.case is None else record.case.get("graded_as") or record.case["name"]
                 record.comparison = grading.compare(graded, record.loop["diagnosis"])
                 record.stopped = f"the loop stopped: {result.reason}"
                 if gated is not None and result.diagnosis is not None:  # the fault stays in place while Klaxon acts

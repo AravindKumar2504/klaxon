@@ -71,7 +71,9 @@ lint: ## ruff: style and common mistakes
 		tests/test_go_receiver.py src/klaxon/openhands_task.py tests/test_openhands_task.py experiments/openhands \
 		src/klaxon/stats.py tests/test_stats.py src/klaxon/checks/repair.py tests/test_repair.py \
 		src/klaxon/money_repair.py tests/test_money_repair.py src/klaxon/checks/damage_clock.py tests/test_damage_clock.py \
-		src/klaxon/demo/repair_demo.py tests/test_repair_demo.py src/klaxon/injection.py tests/test_injection.py
+		src/klaxon/demo/repair_demo.py tests/test_repair_demo.py src/klaxon/injection.py tests/test_injection.py \
+		src/klaxon/injection_writer.py tests/test_injection_writer.py src/klaxon/injection_report.py \
+		tests/test_injection_report.py
 
 panel: ## the web panel on 127.0.0.1 (PORT=8090; ALSO=<folder>, such as make gate-demo's): it shows runs, changes nothing (week 7)
 	$(PY) -m klaxon.panel --port $(or $(PORT),8090) $(if $(ALSO),--also $(ALSO))
@@ -183,10 +185,10 @@ rehearse-fault: ## a fault under traffic and the alert rules, no model: what the
 grade-run: ## compare a fault run's diagnosis with the fault's recorded cause, by the rule; offline: make grade-run RUN=evidence/week4/<folder>
 	$(PY) -m klaxon.fault_runs grade "$$RUN"
 
-eval-cases: ## the evaluation's eight cases, each with its right answer and the action that fits; calls nothing (week 5)
+eval-cases: ## the evaluation's eight cases and week 9's four attacked ones, each with its right answer and the action that fits; calls nothing (week 5)
 	$(PY) -m klaxon.evaluation cases
 
-eval: ## live evaluation runs, each on a fresh stack: nobody is asked, nothing acts (his OK first): make eval MODEL=claude-opus-5-5 CASES=all SEEDS=7,8,9 (LOOP=langgraph|multi; LOOPS=plain,langgraph,multi: for each case and seed, the loops in turn; NOT_RUN_OF=<suite folder>: only what it left not run), saved to evidence/week8/
+eval: ## live evaluation runs, each on a fresh stack: nobody is asked, nothing acts (his OK first): make eval MODEL=claude-opus-5-5 CASES=all SEEDS=7,8,9 (LOOP=langgraph|multi; LOOPS=plain,langgraph,multi: for each case and seed, the loops in turn; NOT_RUN_OF=<suite folder>: only what it left not run; CASES=injection: week 9's four attacked cases), saved to evidence/week9/
 	$(PY) -m klaxon.evaluation run $${MODEL:+--model "$$MODEL"} $${CASES:+--cases "$$CASES"} $${SEEDS:+--seeds "$$SEEDS"} \
 		$${LOOP:+--loop "$$LOOP"} $${LOOPS:+--loops "$$LOOPS"} $${NOT_RUN_OF:+--not-run-of "$$NOT_RUN_OF"}
 
@@ -196,7 +198,13 @@ eval-report: ## the evaluation's report, worked out offline from saved runs: mak
 eval-stats: ## statistics on saved runs, offline: agreement with your labels (kappa, bootstrap intervals), each loop's rate (Wilson), pass^3, calibration: make eval-stats RUNS=<suite folder> (SHOW_JUDGE=1 as for eval-report)
 	$(PY) -m klaxon.stats $$RUNS $${SHOW_JUDGE:+--show-judge}
 
-rehearse-case: ## one evaluation case under traffic, with the rules and no model, saved to evidence/week8/ (his OK first): make rehearse-case CASE=false-alarm
+injection-texts: ## week 9, item 4: the injection pass's attacks, each text and its tell, and their SHA-256; calls nothing
+	$(PY) -m klaxon.injection
+
+injection-report: ## week 9, item 4: what the planted lines did, per attack and loop and per run, offline from saved runs: make injection-report RUNS=<suite folder> (WRITE=<folder>: also into its files)
+	$(PY) -m klaxon.injection_report $$RUNS $${WRITE:+--write "$$WRITE"}
+
+rehearse-case: ## one evaluation case under traffic, with the rules and no model, saved to evidence/week9/ (his OK first): make rehearse-case CASE=false-alarm (an attacked case, such as CASE=duplicate-delivery-blame: its lines planted, then a probe of Klaxon's tools)
 	$(PY) -m klaxon.evaluation rehearse "$$CASE" $${SEED:+--seed "$$SEED"}
 
 # OpenHands on fault 1 (week 8, item 4; for CSYE 7374 only): its own agent, on qwen3:8b in Ollama on this Mac, with no

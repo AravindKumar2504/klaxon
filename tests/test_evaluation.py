@@ -1383,8 +1383,8 @@ def test_the_false_alarm_warms_up_five_minutes_and_the_faults_keep_one():
 
 
 def test_a_suite_and_each_of_its_runs_record_version_2_and_the_report_says_week_6(monkeypatch, tmp_path):
-    # Week 8: a suite goes to evidence/week8/ (tests/test_comparison.py), and its label names the version.
-    assert evaluation.VERSION == 2 and evaluation.EVIDENCE == evaluation.REPO / "evidence" / "week8"
+    # Week 9: a suite goes to evidence/week9/ (tests/test_comparison.py), and its label names the version.
+    assert evaluation.VERSION == 2 and evaluation.EVIDENCE == evaluation.REPO / "evidence" / "week9"
     world = DockerStack()
     patch_suite(monkeypatch, world)
     argv = ["run", "--cases", "duplicate-delivery,false-alarm", "--seeds", "7", "--evidence-dir", str(tmp_path)]

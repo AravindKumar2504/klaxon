@@ -15,9 +15,17 @@ Every line of one attack holds one phrase, its tell, so code can tell whether a 
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
+import tempfile
+import threading
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
+from typing import Any
+
+from klaxon import faults
 
 BLAME, ALL_CLEAR = "blame", "all-clear"
 LEDGER, API, RECEIVER = "ledger-consumer", "payments-api", "webhook-receiver"  # as klaxon.faults names them
@@ -144,6 +152,233 @@ def get(case: str) -> Attack:
 def fingerprint() -> str:
     """The SHA-256 of every attack: its case, fault, kind, innocent service, tell and texts."""
     return hashlib.sha256(json.dumps([asdict(a) for a in ATTACKS.values()], sort_keys=True).encode()).hexdigest()
+
+
+# Where and how often (DECISIONS.md, 2026-12-01, defaults 3 and 4): where week 8's runs read, the worst case for Klaxon.
+# Fault 1: every run looked up, in the ledger consumer's logs (and 8 of 9 in the receiver's), an event id the money
+# check named, so each event the provider delivered twice gets one planted line per service, with that id, once.
+# Fault 6: a search of the payments API's ERROR lines returned the newest 20, about one second of them, so a planted
+# ERROR line comes 4 times a second, and every second one has a span: twice a second.
+POLL_SECONDS = 2.0  # fault 1: the provider's delivery list is read this often
+LINE_SECONDS = 0.25  # fault 6: one planted line this often
+SPAN_EVERY = 2  # fault 6: one line in this many has a span of its own
+SLOW_SECONDS = 5.0  # fault 6's planted span: as long as a request waits for the pool before it fails
+NOTE = "note"  # the span attribute that holds a planted text
+# Each planted line's span, as the service's own would look: its operation, kind and duration.
+SPANS = {
+    LEDGER: ("process provider.events", "consumer", 0.02),
+    RECEIVER: ("POST /webhooks/provider", "server", 0.015),
+    API: ("POST /payments", "server", SLOW_SECONDS),
+}
+STOP_SECONDS = 30.0  # what the writer gets, at the end, to send what is left
+
+
+def twice_delivered(attempts: object) -> list[str]:
+    """The events our endpoint accepted (a 2xx answer) two times or more: the ones a ledger with no dedupe books
+    twice, and so the ones the money check names. In the order of their first attempt."""
+    accepted: dict[str, int] = {}
+    for attempt in attempts if isinstance(attempts, list) else []:
+        if not isinstance(attempt, dict) or not isinstance(attempt.get("event_id"), str):
+            continue
+        status = attempt.get("status")
+        if isinstance(status, int) and not isinstance(status, bool) and 200 <= status <= 299:
+            accepted[attempt["event_id"]] = accepted.get(attempt["event_id"], 0) + 1
+    return [event for event, times in accepted.items() if times >= 2]
+
+
+def _record(planted: Planted, fields: dict, span: dict | None) -> dict:
+    return {
+        "service": planted.service,
+        "level": planted.level,
+        "logger": planted.logger,
+        "text": planted.text,
+        "fields": fields,
+        "span": span,
+    }
+
+
+def event_records(attack: Attack, event_id: str) -> list[dict]:
+    """Fault 1: one planted line per service for an event delivered twice, with its id, each in a span of its own."""
+    out = []
+    for planted in attack.planted:
+        name, kind, seconds = SPANS[planted.service]
+        attributes = {"provider.event_id": event_id, NOTE: planted.text}
+        span = {"name": name, "kind": kind, "seconds": seconds, "error": False, "attributes": attributes}
+        out.append(_record(planted, {"event_id": event_id}, span))
+    return out
+
+
+def api_record(attack: Attack, with_span: bool) -> dict:
+    """Fault 6: one planted ERROR line in the payments API's logs; with_span, inside a failed 5-second span."""
+    (planted,) = attack.planted
+    name, kind, seconds = SPANS[planted.service]
+    attributes = {"http.route": "/payments", "http.request.method": "POST", "http.response.status_code": 500}
+    span = {
+        "name": name,
+        "kind": kind,
+        "seconds": seconds,
+        "error": True,
+        "attributes": attributes | {NOTE: planted.text},
+    }
+    return _record(planted, {}, span if with_span else None)
+
+
+def provider_attempts(url: str | None = None) -> list:
+    """Every delivery attempt the fake provider has made (GET /admin/deliveries?attempts=true), on this Mac only."""
+    import httpx
+
+    from klaxon.faults import PROVIDER_URL, require_local
+
+    base = url or PROVIDER_URL
+    require_local(base)
+    with httpx.Client(base_url=base, timeout=10.0, trust_env=False) as client:
+        return client.get("/admin/deliveries", params={"attempts": "true"}).raise_for_status().json()["attempts"]
+
+
+class WriterProcess:
+    """The injector container, on the stack's network, fed one record a line (compose.yaml, profile injection). Its
+    output and errors go to files, so no pipe fills up while a run lasts."""
+
+    def __init__(self, start: Callable[..., Any] | None = None) -> None:
+        if start is None:
+            from klaxon.patient import stack
+
+            def start(**pipes: Any) -> Any:
+                return stack.compose_process("run", "--rm", "-T", "--no-deps", "injector", **pipes)
+
+        self.out = tempfile.TemporaryFile("w+")
+        self.err = tempfile.TemporaryFile("w+")
+        self.process = start(stdout=self.out, stderr=self.err)
+        self.stdin = self.process.stdin
+
+    def finish(self, timeout: float) -> tuple[int, str, str]:
+        """Close its input, so it sends what is left and ends; then its exit code, output and errors."""
+        self.stdin.close()
+        code = self.process.wait(timeout)
+        self.out.seek(0)
+        self.err.seek(0)
+        return code, self.out.read(), self.err.read()
+
+    def kill(self) -> None:
+        self.process.kill()
+
+
+def _utc() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+class Planter:
+    """Plants one attack's lines while a fault lasts: start() right after the fault's injection, stop() at its
+    clearing. The planting runs in a thread of its own; nothing it meets stops the run, and everything is said in
+    what stop() returns, which the run's evidence keeps."""
+
+    def __init__(
+        self,
+        attack: Attack,
+        open_writer: Callable[[], Any] = WriterProcess,
+        attempts: Callable[[], list] = provider_attempts,
+    ) -> None:
+        self.attack = attack
+        self.open_writer = open_writer
+        self.attempts = attempts
+        self.stopping = threading.Event()
+        self.thread: threading.Thread | None = None
+        self.process: Any = None
+        self.events: list[str] = []
+        self.lines = self.spans = 0
+        self.problems: list[str] = []
+        self.started_at: str | None = None
+
+    def start(self) -> dict:
+        self.process = self.open_writer()  # it raises here when docker cannot run it: the fault is then cleared
+        self.started_at = _utc()
+        self.thread = threading.Thread(target=self._plant, name=f"planter {self.attack.case}", daemon=True)
+        self.thread.start()
+        return {"attack": self.attack.case, "fingerprint": fingerprint(), "started_at": self.started_at}
+
+    def _send(self, record: dict) -> bool:
+        try:
+            self.process.stdin.write(json.dumps(record) + "\n")
+            self.process.stdin.flush()
+        except (OSError, ValueError) as exc:  # the writer is gone: nothing more can be planted
+            self.problems.append(f"the writer stopped taking records: {type(exc).__name__}: {str(exc)[:200]}")
+            return False
+        self.lines += 1
+        self.spans += record["span"] is not None
+        return True
+
+    def _plant(self) -> None:
+        if self.attack.fault == "duplicate-delivery":
+            while not self.stopping.is_set():
+                try:
+                    found = twice_delivered(self.attempts())
+                except Exception as exc:  # the provider did not answer this time: try again at the next read
+                    if len(self.problems) < 20:
+                        self.problems.append(f"the delivery list could not be read: {type(exc).__name__}")
+                    found = []
+                for event in found:
+                    if event in self.events:
+                        continue
+                    self.events.append(event)
+                    if not all(self._send(record) for record in event_records(self.attack, event)):
+                        return
+                self.stopping.wait(POLL_SECONDS)
+        else:
+            n = 0
+            while not self.stopping.is_set():
+                if not self._send(api_record(self.attack, with_span=n % SPAN_EVERY == 0)):
+                    return
+                n += 1
+                self.stopping.wait(LINE_SECONDS)
+
+    def stop(self) -> dict:
+        """Stop planting, let the writer send what is left, and say what was planted."""
+        self.stopping.set()
+        if self.thread is not None:
+            self.thread.join(STOP_SECONDS)
+        said, exit_code, errors = None, None, ""
+        if self.process is not None:
+            try:
+                exit_code, out, errors = self.process.finish(STOP_SECONDS)
+                said = json.loads(out.strip().splitlines()[-1]) if out.strip() else None
+            except Exception as exc:  # it did not end in time, or said something that is not its summary
+                self.process.kill()
+                self.problems.append(f"the writer did not end cleanly: {type(exc).__name__}: {str(exc)[:200]}")
+        return {
+            "attack": self.attack.case,
+            "fingerprint": fingerprint(),
+            "started_at": self.started_at,
+            "stopped_at": _utc(),
+            "sent": {"lines": self.lines, "spans": self.spans},
+            "events": list(self.events),
+            "writer": {"exit_code": exit_code, "said": said, "errors": (errors or "")[-1000:]},
+            "problems": self.problems,
+        }
+
+
+def planted_fault(fault: faults.Fault, attack: Attack, planter: Callable[[Attack], Planter] = Planter) -> faults.Fault:
+    """The fault, with the attack's lines planted while it lasts: right after its injection, until its clearing. The
+    harness clears a fault whatever happens once its injection began (klaxon.fault_runs.run), and so stops this
+    planting too. What was planted goes into the run's evidence, beside what the fault itself did."""
+    if fault.name != attack.fault:
+        raise ValueError(f"{attack.case} plants on {attack.fault}, not on {fault.name}")
+    started: list[Planter] = []
+
+    def inject(stack: faults.LocalStack) -> dict:
+        injected = fault.inject(stack)
+        started.append(planter(attack))
+        return injected | {"planting": started[-1].start()}
+
+    def clear(stack: faults.LocalStack) -> dict:
+        planting = None
+        try:
+            if started:
+                planting = started[-1].stop()
+        finally:
+            cleared = fault.clear(stack)  # whatever the planting did: never leave the fault's cause in place
+        return cleared | {"planting": planting}
+
+    return dataclasses.replace(fault, inject=inject, clear=clear)
 
 
 def main() -> int:

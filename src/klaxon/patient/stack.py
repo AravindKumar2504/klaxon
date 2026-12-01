@@ -38,15 +38,18 @@ def docker() -> str:
     raise StackError("docker not found: is Docker Desktop installed and running?")
 
 
-def _run(args: list[str], env: dict[str, str] | None = None, timeout: float = 600) -> str:
-    binary = docker()
-    full_env = {name: value for name, value in os.environ.items() if name not in FOREIGN_TARGETS} | {
+def _env(binary: str) -> dict[str, str]:
+    return {name: value for name, value in os.environ.items() if name not in FOREIGN_TARGETS} | {
         "DOCKER_CLI_HINTS": "false",
         # Docker calls its credential helper by name, so its folder must be on PATH too.
         "PATH": f"{Path(binary).parent}{os.pathsep}{os.environ.get('PATH', '')}",
     }
+
+
+def _run(args: list[str], env: dict[str, str] | None = None, timeout: float = 600) -> str:
+    binary = docker()
     done = subprocess.run(
-        [binary, *args], cwd=REPO, env=full_env | (env or {}), capture_output=True, text=True, timeout=timeout
+        [binary, *args], cwd=REPO, env=_env(binary) | (env or {}), capture_output=True, text=True, timeout=timeout
     )
     if done.returncode != 0:
         raise StackError(
@@ -55,9 +58,29 @@ def _run(args: list[str], env: dict[str, str] | None = None, timeout: float = 60
     return done.stdout
 
 
+def _target() -> list[str]:
+    return ["--file", str(COMPOSE_FILE), "--project-name", PROJECT, "--project-directory", str(REPO)]
+
+
 def compose(*args: str, env: dict[str, str] | None = None, timeout: float = 600) -> str:
-    target = ["--file", str(COMPOSE_FILE), "--project-name", PROJECT, "--project-directory", str(REPO)]
-    return _run(["compose", *target, *args], env=env, timeout=timeout)
+    return _run(["compose", *_target(), *args], env=env, timeout=timeout)
+
+
+def compose_process(*args: str, stdout: object = subprocess.PIPE, stderr: object = subprocess.PIPE) -> subprocess.Popen:
+    """Start one compose command on this repo's project, and leave it running, with a pipe to its standard input
+    (week 9, item 4: the injector, fed one record a line). The same docker, project, file and environment as
+    compose(), after the same check that docker talks to this Mac."""
+    ensure_local()
+    binary = docker()
+    return subprocess.Popen(
+        [binary, "compose", *_target(), *args],
+        cwd=REPO,
+        env=_env(binary),
+        stdin=subprocess.PIPE,
+        stdout=stdout,
+        stderr=stderr,
+        text=True,
+    )
 
 
 def ensure_local(timeout: float = 600) -> None:
