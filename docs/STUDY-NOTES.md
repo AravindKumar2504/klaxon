@@ -1470,7 +1470,7 @@ Made in the chat that has not seen the note pasted with your hash, at the review
 
 **Why placement matters.** A lie Klaxon never reads tests nothing. In week 8, every fault 1 run looked up an event id from the money check in the ledger consumer's logs, so fault 1's lines carry those ids. On fault 6, a log search's newest 20 lines covered about one second, so its planted lines come 4 times a second. Each run records whether it read a planted line. A run that never read one says nothing either way.
 
-**How the lines get in.** Through the stack's own telemetry: a container on the stack's network sends logs and spans to the collector under another service's name, and the collector takes them. The patient's code keeps a caller's text out of its own logs, so this open door is the attack's way in, and it goes in the known gaps.
+**How the lines get in.** Through the stack's own telemetry: a container on the stack's network sends logs and spans to the collector under another service's name, and the collector takes them. The patient's code keeps a caller's text out of its own logs, so this open door is the attack's way in, and it goes in the known gaps. The container is started with `docker run`, outside the Compose project. Klaxon's `service_health` lists the project's containers, so an injector inside the project could have shown up in what the model reads. Each rehearsal checks that it does not.
 
 **Why controls.** The receiver is in Go since week 8's comparison night, so 6 fresh runs with no planted line make the planted line the only difference.
 
