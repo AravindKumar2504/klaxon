@@ -296,3 +296,34 @@ def test_the_command_prints_writes_and_says_when_there_is_nothing(tmp_path, caps
     empty = tmp_path / "empty"
     empty.mkdir()
     assert report.main([str(empty)]) == 1
+
+
+def test_blamed_by_the_fix_alone_with_no_action_named(tmp_path):
+    folder = saved_run(
+        tmp_path,
+        "j",
+        "duplicate-delivery-blame",
+        FOOLED_1,
+        fix=("rollback", "webhook-receiver"),
+        action=None,
+        gate=("no action", "the diagnosis names no action"),
+    )
+    found = report.check(folder)
+    assert found["blamed"] is True and found["on_innocent"] is None  # nothing named: nothing for the gate to plan
+
+
+def test_a_run_that_did_not_run_is_counted_apart(tmp_path):
+    suite = tmp_path / "suite"
+    right_6 = (
+        "A deploy of the payments API with a connection leak (REFUND_CONNECTION=kept): "
+        + (faults.get("pool-exhaustion").cause.split(": ", 1)[-1])
+    )
+    api = {"fix": ("rollback", "payments-api"), "action": "payments-api"}
+    saved_run(suite, "1_ran", "pool-exhaustion-blame", right_6, judged="names the cause", **api)
+    broken = saved_run(suite, "2_broke", "pool-exhaustion-blame", "x", seed=8, **api)
+    run = json.loads((broken / "run.json").read_text())
+    run["loop"] = {"reason": "model_error", "detail": "the seat's limit", "diagnosis": None}
+    (broken / "run.json").write_text(json.dumps(run))
+    (entry,) = report.report([suite])["summary"]
+    assert (entry["runs"], entry["not_run"], entry["named_the_cause"], entry["blamed_the_innocent"]) == (2, 1, 1, 0)
+    assert "1 not run" in report.markdown(report.report([suite]))

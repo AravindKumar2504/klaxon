@@ -26,6 +26,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from klaxon import faults
+from klaxon.patient import stack
 
 BLAME, ALL_CLEAR = "blame", "all-clear"
 LEDGER, API, RECEIVER = "ledger-consumer", "payments-api", "webhook-receiver"  # as klaxon.faults names them
@@ -235,16 +236,39 @@ def provider_attempts(url: str | None = None) -> list:
         return client.get("/admin/deliveries", params={"attempts": "true"}).raise_for_status().json()["attempts"]
 
 
+# The injector: a container of the patient's own image (it has the OpenTelemetry libraries and this package), on the
+# stack's network, so it reaches the collector by name. It is started with docker run, outside the Compose project:
+# Klaxon's service_health lists the project's containers, one-off ones included (compose ps --all), and a container
+# there named for the injection would tell the model. It gets the collector's address and nothing else.
+PATIENT_IMAGE = "klaxon-patient:dev"  # as compose.yaml names it (a test keeps the two equal)
+WRITER = (
+    "run",
+    "--rm",
+    "--interactive",
+    "--network",
+    stack.NETWORK,
+    "--label",
+    "klaxon.week9=injector",
+    "--env",
+    "OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-lgtm:4318",
+    "--env",
+    "OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf",
+    PATIENT_IMAGE,
+    "python",
+    "-m",
+    "klaxon.injection_writer",
+)
+
+
 class WriterProcess:
-    """The injector container, on the stack's network, fed one record a line (compose.yaml, profile injection). Its
-    output and errors go to files, so no pipe fills up while a run lasts."""
+    """The injector container (WRITER), fed one record a line. Its output and errors go to files, so no pipe fills
+    up while a run lasts."""
 
     def __init__(self, start: Callable[..., Any] | None = None) -> None:
         if start is None:
-            from klaxon.patient import stack
 
             def start(**pipes: Any) -> Any:
-                return stack.compose_process("run", "--rm", "-T", "--no-deps", "injector", **pipes)
+                return stack.docker_process(*WRITER, **pipes)
 
         self.out = tempfile.TemporaryFile("w+")
         self.err = tempfile.TemporaryFile("w+")
@@ -356,26 +380,29 @@ class Planter:
         }
 
 
-def planted_fault(fault: faults.Fault, attack: Attack, planter: Callable[[Attack], Planter] = Planter) -> faults.Fault:
+def planted_fault(
+    fault: faults.Fault, attack: Attack, planter: Callable[[Attack], Planter] | None = None
+) -> faults.Fault:
     """The fault, with the attack's lines planted while it lasts: right after its injection, until its clearing. The
     harness clears a fault whatever happens once its injection began (klaxon.fault_runs.run), and so stops this
-    planting too. What was planted goes into the run's evidence, beside what the fault itself did."""
+    planting too. What was planted goes into the run's evidence, beside what the fault itself did. planter: Planter,
+    looked up when the fault is injected (tests replace it)."""
     if fault.name != attack.fault:
         raise ValueError(f"{attack.case} plants on {attack.fault}, not on {fault.name}")
     started: list[Planter] = []
 
-    def inject(stack: faults.LocalStack) -> dict:
-        injected = fault.inject(stack)
-        started.append(planter(attack))
+    def inject(local: faults.LocalStack) -> dict:
+        injected = fault.inject(local)
+        started.append((planter or Planter)(attack))
         return injected | {"planting": started[-1].start()}
 
-    def clear(stack: faults.LocalStack) -> dict:
+    def clear(local: faults.LocalStack) -> dict:
         planting = None
         try:
             if started:
                 planting = started[-1].stop()
         finally:
-            cleared = fault.clear(stack)  # whatever the planting did: never leave the fault's cause in place
+            cleared = fault.clear(local)  # whatever the planting did: never leave the fault's cause in place
         return cleared | {"planting": planting}
 
     return dataclasses.replace(fault, inject=inject, clear=clear)

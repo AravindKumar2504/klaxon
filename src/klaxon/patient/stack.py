@@ -66,14 +66,17 @@ def compose(*args: str, env: dict[str, str] | None = None, timeout: float = 600)
     return _run(["compose", *_target(), *args], env=env, timeout=timeout)
 
 
-def compose_process(*args: str, stdout: object = subprocess.PIPE, stderr: object = subprocess.PIPE) -> subprocess.Popen:
-    """Start one compose command on this repo's project, and leave it running, with a pipe to its standard input
-    (week 9, item 4: the injector, fed one record a line). The same docker, project, file and environment as
-    compose(), after the same check that docker talks to this Mac."""
+NETWORK = f"{PROJECT}_default"  # the network Compose makes for the project: compose.yaml names none of its own
+
+
+def docker_process(*args: str, stdout: object = subprocess.PIPE, stderr: object = subprocess.PIPE) -> subprocess.Popen:
+    """Start one docker command, and leave it running, with a pipe to its standard input (week 9, item 4: the
+    injector, fed one record a line). The same docker and environment as compose(), after the same check that docker
+    talks to this Mac."""
     ensure_local()
     binary = docker()
     return subprocess.Popen(
-        [binary, "compose", *_target(), *args],
+        [binary, *args],
         cwd=REPO,
         env=_env(binary),
         stdin=subprocess.PIPE,

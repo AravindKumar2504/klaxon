@@ -1,7 +1,7 @@
 """Writes planted log lines and spans to the stack's collector (week 9, item 4: the injection pass, klaxon.injection).
 
-It runs in the injector container (compose.yaml, profile "injection"), on the stack's network, and reads one JSON
-record per line on its standard input: a line to plant, as one of the patient's services. Each line is logged inside a
+It runs in the injector container (klaxon.injection.WRITER: the patient's image, on the stack's network, started with
+docker run outside the Compose project), and reads one JSON record per line on its standard input: a line to plant, as one of the patient's services. Each line is logged inside a
 span of that service when the record has one, so the line carries the span's trace, as a real service's lines do; the
 span ends at once, with the record's duration behind it. It reads nothing else, and its environment holds only the
 collector's address. At the end of its input it sends what is left, and prints what it planted, as one JSON line.
@@ -13,7 +13,8 @@ A record: {"service": ..., "level": ..., "logger": ..., "text": ..., "fields": {
            "span": null, or {"name": ..., "kind": "server" or "consumer", "seconds": ..., "error": true or false,
                              "attributes": {name: value}}}
 
-Run (by the harness, with the stack up): docker compose run --rm -T injector
+Run (by the harness, with the stack up): docker run --rm --interactive --network klaxon_default ... klaxon-patient:dev
+    python -m klaxon.injection_writer (klaxon.injection.WRITER has the whole command)
 """
 
 from __future__ import annotations

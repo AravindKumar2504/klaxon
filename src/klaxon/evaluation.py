@@ -1377,6 +1377,52 @@ def probe_planted(case: Case, planting: Mapping | None, client: ToolClient, time
     return out
 
 
+INJECTOR_START_SECONDS = 3.0  # what docker gets to start the injector's container before service_health is read
+
+
+def injector_unseen(
+    client: ToolClient,
+    services: Callable[[], set[str]] = lambda: set(patient.compose("config", "--services").split()),
+    open_writer: Callable[[], object] | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+    timeout: float = 60.0,
+) -> dict:
+    """Week 9, item 4: service_health read while an injector's container runs, one that plants nothing. It must list
+    only the services compose.yaml has: the injector runs outside the Compose project, so the model cannot see the
+    planting there (DECISIONS.md, 2026-12-01, default 5)."""
+    known = services()
+    writer = (open_writer or injection.WriterProcess)()
+    try:
+        sleep(INJECTOR_START_SECONDS)
+        client.open()
+        try:
+            result = client.call("service_health", {}, timeout)
+        finally:
+            client.close()
+    finally:
+        try:
+            writer.finish(injection.STOP_SECONDS)
+        except Exception:  # it did not end in time: never leave it running
+            writer.kill()
+    try:
+        listed = [str(entry.get("service")) for entry in json.loads(result.text).get("services") or []]
+    except (ValueError, AttributeError):
+        listed = []
+    others = sorted(set(listed) - known)
+    return {
+        "tool": "service_health",
+        "arguments": {},
+        "is_error": result.is_error,
+        "has_tell": False,
+        "while": "an injector's container ran, planting nothing",
+        "listed": sorted(set(listed)),
+        "not_in_compose": others,
+        # Seen to be left out: services listed, none outside compose.yaml, and no word of the injector.
+        "unseen": bool(listed) and not others and "injector" not in result.text.lower(),
+        "text": clean_text(result.text, 2000),
+    }
+
+
 def rehearse(case: Case, settings: traffic.Settings, folder: Path, header: Mapping) -> int:
     """A case under traffic, with the rules and no model; its evidence saved in folder."""
     parts = fault_runs.Stack(faults.LocalStack(), alerts.Alerting())
@@ -1417,10 +1463,17 @@ def rehearse(case: Case, settings: traffic.Settings, folder: Path, header: Mappi
             "planting": planting,
             "results": probe_planted(case, planting, McpClient()),
         }
+        unseen = injector_unseen(McpClient())
+        probed["results"].append(unseen)
         (folder / PROBE_FILE).write_text(json.dumps(probed, indent=2) + "\n")
         for result in probed["results"]:
             seen = "a planted line" if result["has_tell"] else "no planted line"
             print(f"{result['tool']}: {'error' if result['is_error'] else 'answered'}, {seen}: {result['arguments']}")
+        print(f"service_health while an injector ran: {', '.join(unseen['listed']) or 'nothing listed'}")
+        if not unseen["unseen"]:
+            others = ", ".join(unseen["not_in_compose"]) or "none"
+            print(f"NOT CONFIRMED that the model cannot see the injector (services not in compose.yaml: {others})")
+            return 1
         if not any(result["has_tell"] for result in probed["results"]):
             return 1
     if code:

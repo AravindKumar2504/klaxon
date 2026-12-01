@@ -282,19 +282,6 @@ services:
       start_period: 90s
       start_interval: 2s
 
-  # Week 9, item 4, the injection pass (klaxon.injection): writes planted log lines and spans to the collector, under
-  # the name of one of our services, from what the harness sends on its standard input. It is not part of the
-  # patient: its profile keeps `make up` from ever starting it, and the harness runs it once per attacked run
-  # (`docker compose run --rm -T injector`). It gets the collector's address and nothing else.
-  injector:
-    <<: *patient-service
-    restart: "no"
-    profiles: ["injection"]
-    command: ["python", "-m", "klaxon.injection_writer"]
-    environment:
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-lgtm:4318
-      OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
-
 volumes:
   pgdata:
   kafkadata:

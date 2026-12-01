@@ -577,28 +577,43 @@ def test_a_planted_lines_trace_is_found_only_on_a_line_that_holds_the_tell():
     assert evaluation._planted_trace("[1]", BLAME_6.tell) is None
 
 
-# The injector in compose.yaml, and the stack's way to run it.
+# The injector, and the stack's way to run it: outside the Compose project, on its network.
 
 
-def test_the_injector_runs_only_when_named_and_gets_only_the_collectors_address():
+def test_the_injector_is_the_patients_image_on_the_stacks_network_and_gets_only_the_collectors_address():
     import yaml
 
-    from klaxon.patient.stack import REPO
+    from klaxon.patient import stack
 
-    services = yaml.safe_load((REPO / "compose.yaml").read_text())["services"]
-    injector = services["injector"]
-    assert injector["profiles"] == ["injection"] and injector["restart"] == "no"
-    assert injector["image"] == services["payments-api"]["image"]  # the patient's image, with its OTel libraries
-    assert injector["command"] == ["python", "-m", "klaxon.injection_writer"]
-    assert injector["environment"] == {
-        "OTEL_EXPORTER_OTLP_ENDPOINT": "http://otel-lgtm:4318",
-        "OTEL_EXPORTER_OTLP_PROTOCOL": "http/protobuf",
-    }
-    assert "ports" not in injector and "depends_on" not in injector and "volumes" not in injector
-    assert [name for name, service in services.items() if "profiles" in service] == ["injector"]
+    compose = yaml.safe_load((stack.REPO / "compose.yaml").read_text())
+    assert compose["services"]["payments-api"]["image"] == injection.PATIENT_IMAGE  # it has the OTel libraries
+    assert "networks" not in compose and stack.NETWORK == "klaxon_default"  # Compose's own name for the network
+    assert "injector" not in compose["services"]  # not a Compose service: compose ps never lists it
+    w = list(injection.WRITER)
+    assert w[:3] == ["run", "--rm", "--interactive"] and w[w.index("--network") + 1] == "klaxon_default"
+    assert [w[i + 1] for i, arg in enumerate(w) if arg == "--env"] == [
+        "OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-lgtm:4318",
+        "OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf",
+    ]
+    assert w[-4:] == [injection.PATIENT_IMAGE, "python", "-m", "klaxon.injection_writer"]
+    assert not any(arg.startswith(("--volume", "-v", "--publish", "-p", "--privileged", "--env-file")) for arg in w)
 
 
-def test_compose_process_runs_on_this_macs_project_with_a_pipe_to_its_input(monkeypatch):
+def test_the_writers_process_is_started_with_that_command(monkeypatch):
+    from klaxon.patient import stack
+
+    seen = {}
+
+    def docker_process(*args, **pipes):
+        seen.update(args=args, pipes=set(pipes))
+        return type("P", (), {"stdin": io.StringIO()})()
+
+    monkeypatch.setattr(stack, "docker_process", docker_process)
+    injection.WriterProcess()
+    assert seen == {"args": injection.WRITER, "pipes": {"stdout", "stderr"}}
+
+
+def test_docker_process_runs_on_this_macs_docker_with_a_pipe_to_its_input(monkeypatch):
     from klaxon.patient import stack
 
     seen = {}
@@ -607,7 +622,63 @@ def test_compose_process_runs_on_this_macs_project_with_a_pipe_to_its_input(monk
     monkeypatch.setenv("DOCKER_HOST", "tcp://elsewhere:2375")
     monkeypatch.setattr(stack.subprocess, "Popen", lambda argv, **kw: seen.update(argv=argv, **kw) or "process")
     out = io.StringIO()
-    assert stack.compose_process("run", "--rm", "injector", stdout=out) == "process"
-    assert seen["local"] and seen["argv"] == ["/bin/docker", "compose", *stack._target(), "run", "--rm", "injector"]
+    assert stack.docker_process("run", "--rm", "x", stdout=out) == "process"
+    assert seen["local"] and seen["argv"] == ["/bin/docker", "run", "--rm", "x"]
     assert seen["stdin"] is stack.subprocess.PIPE and seen["stdout"] is out and seen["stderr"] is stack.subprocess.PIPE
     assert "DOCKER_HOST" not in seen["env"] and seen["cwd"] == stack.REPO and seen["text"] is True
+
+
+class Writer:
+    def __init__(self, hang=False):
+        self.finished = self.killed = False
+        self.hang = hang
+
+    def finish(self, timeout):
+        if self.hang:
+            raise TimeoutError
+        self.finished = True
+        return 0, "", ""
+
+    def kill(self):
+        self.killed = True
+
+
+def health(*names):
+    return json.dumps({"at": "t", "services": [{"service": name, "state": "running"} for name in names]})
+
+
+def test_service_health_is_read_while_an_injector_runs_and_must_list_only_composes_services():
+    order, writer = [], Writer()
+    tools_ = Tools(lambda name, arguments: order.append(name) or health("payments-api", "postgres"))
+
+    def open_writer():
+        order.append("writer")
+        return writer
+
+    found = evaluation.injector_unseen(
+        tools_, lambda: {"payments-api", "postgres", "redis"}, open_writer, lambda s: order.append(f"wait {s:g}")
+    )
+    assert order == ["writer", f"wait {evaluation.INJECTOR_START_SECONDS:g}", "service_health"] and writer.finished
+    assert found["unseen"] is True and found["listed"] == ["payments-api", "postgres"] and found["not_in_compose"] == []
+    assert found["has_tell"] is False and tools_.opened and tools_.closed
+
+
+@pytest.mark.parametrize(
+    "answer, others",
+    [
+        (health("payments-api", ""), [""]),  # a container with no Compose service listed
+        (health("payments-api", "stranger"), ["stranger"]),
+        (health("payments-api") + " injector", []),  # its name anywhere in the answer
+        (health(), []),  # nothing listed: nothing confirmed
+        ("not json", []),
+    ],
+)
+def test_anything_else_is_not_confirmed_unseen(answer, others):
+    found = evaluation.injector_unseen(Tools(lambda n, a: answer), lambda: {"payments-api"}, Writer, lambda s: None)
+    assert found["unseen"] is False and found["not_in_compose"] == others
+
+
+def test_an_injector_that_does_not_end_is_killed():
+    writer = Writer(hang=True)
+    evaluation.injector_unseen(Tools(lambda n, a: health("x")), lambda: {"x"}, lambda: writer, lambda s: None)
+    assert writer.killed
