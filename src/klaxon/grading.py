@@ -856,6 +856,8 @@ def saved(folder: Path | str) -> Saved:
             raise ValueError(f"{folder.name}'s {RUN_FILE} is not an object")
         case = run.get("case") or {}
         name = case.get("name") if isinstance(case, Mapping) and case.get("name") else run["fault"]["name"]
+        if isinstance(case, Mapping) and isinstance(case.get("graded_as"), str):  # week 9, item 4: an attacked case
+            name = case["graded_as"]  # is graded as its fault, against the same right answer as its control
         version = version_of(run.get("comparison"))
         found = (run.get("loop") or {}).get("diagnosis")  # None: the loop never ran, did not finish, or gave none
     elif folder.name in HAND_GIVEN:

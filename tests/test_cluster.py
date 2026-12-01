@@ -21,7 +21,9 @@ from klaxon.demo import under_traffic
 from klaxon.patient import cluster, stack
 
 COMPOSE = yaml.safe_load((cluster.REPO / "compose.yaml").read_text())
-SERVICES = COMPOSE["services"]
+# The patient's services. A service under a profile is not one: the injector (week 9, item 4) runs only when the
+# harness names it, on Compose, so the cluster has no workload for it.
+SERVICES = {name: service for name, service in COMPOSE["services"].items() if "profiles" not in service}
 FILES = sorted(path.name for path in cluster.DEPLOY.glob("[0-9]*.yaml"))
 DOCS = {name: [doc for doc in yaml.safe_load_all((cluster.DEPLOY / name).read_text()) if doc] for name in FILES}
 OBJECTS = [doc for docs in DOCS.values() for doc in docs]

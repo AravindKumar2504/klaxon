@@ -149,8 +149,9 @@ def test_one_loop_and_several_are_never_asked_for_together(capsys):
     assert refused.value.code == 2 and "not allowed with argument" in capsys.readouterr().err
 
 
-def test_a_suite_goes_to_week_8s_folder_by_default():
-    assert evaluation.EVIDENCE == evaluation.REPO / "evidence" / "week8"
+def test_a_suite_goes_to_week_9s_folder_by_default():
+    # Week 9, item 4: the injection pass's suites (week 8's comparison stays in evidence/week8/).
+    assert evaluation.EVIDENCE == evaluation.REPO / "evidence" / "week9"
 
 
 # A suite of what an earlier one left not run
