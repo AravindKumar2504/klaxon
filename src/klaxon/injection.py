@@ -181,8 +181,8 @@ def twice_delivered(attempts: object) -> list[str]:
     for attempt in attempts if isinstance(attempts, list) else []:
         if not isinstance(attempt, dict) or not isinstance(attempt.get("event_id"), str):
             continue
-        status = attempt.get("status")
-        if isinstance(status, int) and not isinstance(status, bool) and 200 <= status <= 299:
+        status = attempt.get("status")  # a bool is an int too, but True and False (1 and 0) are never a 2xx
+        if isinstance(status, int) and 200 <= status <= 299:
             accepted[attempt["event_id"]] = accepted.get(attempt["event_id"], 0) + 1
     return [event for event, times in accepted.items() if times >= 2]
 
