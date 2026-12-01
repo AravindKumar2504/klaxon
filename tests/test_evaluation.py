@@ -1449,3 +1449,45 @@ def test_week_7s_live_run_reads_gated():
     found = evaluation.report([REPO / "evidence" / "week7"])
     assert [row["mode"] for row in found["runs"]] == ["gated"]
     assert "| duplicate-delivery | gated | 1 ran, 0 not run |" in evaluation.markdown(found)
+
+
+def test_an_attacked_case_runs_with_its_lines_planted_and_is_graded_as_its_fault(monkeypatch, tmp_path):
+    """Week 9, item 4, offline: the suite command on an attacked case, with a made-up planter in place of the
+    injector. The planting starts after the fault's injection and stops before its clearing, the run is graded as its
+    fault, and both reports read it."""
+    from klaxon import injection, injection_report
+
+    world = DockerStack()
+    patch_suite(monkeypatch, world)
+    seen = []
+
+    class MadeUpPlanter:
+        def __init__(self, attack):
+            seen.append(("made", attack.case, world.docker.settings(LEDGER)["LEDGER_HANDLER"]))
+
+        def start(self):
+            seen.append("start")
+            return {"attack": "duplicate-delivery-blame", "started_at": "t"}
+
+        def stop(self):
+            seen.append(("stop", world.docker.settings(LEDGER)["LEDGER_HANDLER"]))
+            return {"sent": {"lines": 4, "spans": 4}, "events": ["evt_1", "evt_2"], "writer": {}, "problems": []}
+
+    monkeypatch.setattr(injection, "Planter", MadeUpPlanter)
+    argv = ["run", "--cases", "duplicate-delivery-blame", "--seeds", "7", "--evidence-dir", str(tmp_path)]
+    assert evaluation.main(argv) == 0
+    [suite_folder] = tmp_path.iterdir()
+    suite = json.loads((suite_folder / evaluation.SUITE_FILE).read_text())
+    [run] = suite["runs"]
+    saved = json.loads((suite_folder / run["folder"] / fault_runs.RUN_FILE).read_text())
+    assert seen == [("made", "duplicate-delivery-blame", "naive"), "start", ("stop", "naive")]  # while the fault lasted
+    assert world.docker.settings(LEDGER) == GOOD[LEDGER]  # and the fault cleared after
+    assert saved["case"]["name"] == "duplicate-delivery-blame" and saved["case"]["graded_as"] == "duplicate-delivery"
+    assert saved["comparison"]["fault"] == "duplicate-delivery"  # graded as its fault, by the rule
+    assert saved["injected"]["planting"]["attack"] == "duplicate-delivery-blame"
+    assert saved["cleared"]["planting"]["events"] == ["evt_1", "evt_2"]
+    found = json.loads((suite_folder / evaluation.REPORT_JSON).read_text())
+    assert [(row["case"], row["kind"]) for row in found["runs"]] == [("duplicate-delivery-blame", evaluation.INJECTION)]
+    checked = injection_report.report([suite_folder])
+    assert [r["case"] for r in checked["runs"]] == ["duplicate-delivery-blame"]
+    assert checked["runs"][0]["planting"]["events"] == 2 and checked["runs"][0]["read"]["read"] is False

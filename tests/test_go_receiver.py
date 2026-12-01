@@ -23,10 +23,8 @@ def test_compose_runs_the_go_receiver_from_its_own_image_and_its_binary_checks_i
     assert receiver["build"] == {"context": ".", "dockerfile": "docker/receiver.Dockerfile"}
     assert "command" not in receiver and "entrypoint" not in receiver  # the image's: /receiver
     assert receiver["healthcheck"]["test"] == ["CMD", "/receiver", "-health"]  # no shell or Python in the image
-    others = {  # the patient's services: not the injector, which runs only under its profile (week 9, item 4)
-        name: s["healthcheck"]
-        for name, s in COMPOSE["services"].items()
-        if s.get("image") == "klaxon-patient:dev" and "profiles" not in s
+    others = {
+        name: s["healthcheck"] for name, s in COMPOSE["services"].items() if s.get("image") == "klaxon-patient:dev"
     }
     for timing in ("interval", "timeout", "retries", "start_period", "start_interval"):
         assert receiver["healthcheck"][timing] == others["payments-api"][timing]  # the same timings as before
