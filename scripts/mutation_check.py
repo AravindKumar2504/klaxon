@@ -4959,6 +4959,18 @@ MUTANTS = [
     ('fault injection reads as a report', 'src/klaxon/injection_report.py',
      'prompt[- ]injections?',
      'inject\\w*', False),
+    ('the rehearse command turns the attacked cases away', 'src/klaxon/evaluation.py',
+     'choices=[*CASES, *INJECTION_CASES])',
+     'choices=list(CASES))', False),
+    ('a rehearsal whose injector was seen passes', 'src/klaxon/evaluation.py',
+     '(services not in compose.yaml: {others})")\n            return 1\n',
+     '(services not in compose.yaml: {others})")\n', False),
+    ('a rehearsal that read back no planted line passes', 'src/klaxon/evaluation.py',
+     '        if not any(result["has_tell"] for result in probed["results"]):\n            return 1\n',
+     '', False),
+    ("the injector check is left out of the rehearsal's probe", 'src/klaxon/evaluation.py',
+     '        probed["results"].append(unseen)\n',
+     '', False),
 ]
 
 
