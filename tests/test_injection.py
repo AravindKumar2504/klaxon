@@ -121,7 +121,7 @@ def test_twice_delivered_counts_only_what_our_endpoint_accepted():
         attempt("evt_3", 200),
         attempt("evt_4", None),  # no answer
         attempt("evt_4", 204),
-        attempt("evt_5", True),  # not a status: a bool is not a number here
+        attempt("evt_5", True),  # not a 2xx: True is 1
         attempt("evt_5", 200),
         attempt("evt_6", 300),
         attempt("evt_6", 200),
@@ -668,7 +668,10 @@ def test_service_health_is_read_while_an_injector_runs_and_must_list_only_compos
     [
         (health("payments-api", ""), [""]),  # a container with no Compose service listed
         (health("payments-api", "stranger"), ["stranger"]),
-        (health("payments-api") + " injector", []),  # its name anywhere in the answer
+        (  # its name anywhere in the answer, the services all compose.yaml's
+            json.dumps({"services": [{"service": "payments-api", "note": "beside an injector container"}]}),
+            [],
+        ),
         (health(), []),  # nothing listed: nothing confirmed
         ("not json", []),
     ],
