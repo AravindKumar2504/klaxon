@@ -1243,3 +1243,4 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
 - **"Do this task here"** (Aravind, 2026-12-02 UTC): item 5 in item 4's session, not a session of its own.
 - **"Yes, write them"** (Aravind, 2026-12-02 UTC): the README's new top, and the injection pass in three of its sections, as shown to him before and after.
 - **"Accept"** (Aravind, 2026-12-02 UTC): item 3, the statistics, the last of weeks 8 and 9 to review.
+- **"Push; merge on pass"** (Aravind, 2026-12-02 UTC): push this branch as `claude/week-9-review` for CI's full run, then fast-forward `main` to it and push `main` once that run passes.
