@@ -1237,3 +1237,9 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
   13. His labels: `make label-pick RUNS='<both suites>' TOTAL=0`, that is, every run where the rule and the judge differ, plus the pick's minimum of 3 drawn at random, plus the 2 runs the judge gave no verdict on: 9 runs. Default 7 said only where the checks disagree. The pick always draws a few at random, so the list cannot tell him which runs disagree. A run with no verdict stays unsettled without his label, so those two are added.
   14. The "reported" word rule stays as committed (`a5348f0`), though reading found one miss. Changing it after seeing the results would fit it to them. The report says it is a word rule, and STATUS says what it missed.
 - **"Accept, keep all"** (Aravind, 2026-12-02 UTC), after running the review list's four commands in his own terminal: item 4 accepted, and defaults 1 to 14 kept as written.
+
+## 2026-12-02 (week 9, item 5: the README's top; his review of weeks 8 and 9)
+
+- **"Do this task here"** (Aravind, 2026-12-02 UTC): item 5 in item 4's session, not a session of its own.
+- **"Yes, write them"** (Aravind, 2026-12-02 UTC): the README's new top, and the injection pass in three of its sections, as shown to him before and after.
+- **"Accept"** (Aravind, 2026-12-02 UTC): item 3, the statistics, the last of weeks 8 and 9 to review.
