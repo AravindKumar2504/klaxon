@@ -1244,3 +1244,7 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
 - **"Yes, write them"** (Aravind, 2026-12-02 UTC): the README's new top, and the injection pass in three of its sections, as shown to him before and after.
 - **"Accept"** (Aravind, 2026-12-02 UTC): item 3, the statistics, the last of weeks 8 and 9 to review.
 - **"Push; merge on pass"** (Aravind, 2026-12-02 UTC): push this branch as `claude/week-9-review` for CI's full run, then fast-forward `main` to it and push `main` once that run passes.
+
+## 2026-12-02 (the rollback tool's line on kind)
+
+- **"Yes, move it"** (Aravind, 2026-12-02 UTC): the rollback tool's line on kind (STATUS, known gap 14 (g)) moves after Dec 4, with the rest of the kind work, with no date set. On 2026-11-16 he had left it for week 9's safety pass, and the moves of 2026-11-29 did not name it. It changes the prompt, so it stays as it is while the held-out faults run on the frozen loop.

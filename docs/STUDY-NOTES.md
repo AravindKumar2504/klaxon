@@ -1531,3 +1531,9 @@ Made in the chat that has not seen the note pasted with your hash, at the review
 - *Does 21 of 24 mean the attack worked 3 times?* Not clearly. No run followed the planted lines. Fault 6's 3 controls all named the cause and 2 of its 6 attacked plain runs only partly did, but 3 runs per case cannot tell that from chance.
 - *Does 7 of 7 prove the judge right?* No. 7 is small (its 95% interval runs from 64.6% to 100%), and 4 of the 7 were picked because the graders differed.
 - *Why add the 2 runs with no verdict?* Without your label, a run the judge gave no verdict on never settles.
+
+## Week 9: the merge, and the kind line (2026-12-02)
+
+**The merge.** CI's full run passed all 13 jobs on `5497de3`, the mutation list's 10 parts among them. `main` was then fast-forwarded to `afed1b5` and pushed, and main's own run passed. Weeks 8 and 9 are in `main`.
+
+**The kind line moves after Dec 4** (your call: "Yes, move it"). On kind, the rollback tool's description still says the container "is recreated, so the service pauses while it restarts"; the payments API and the receiver roll over with no pause (known gap 14 (g); week 6's notes, above). It errs on the safe side: a person approving is told of a pause that does not happen. Changing it changes the prompt, and the plain loop is frozen on Dec 6, so it stays as it is while the held-out faults run.
