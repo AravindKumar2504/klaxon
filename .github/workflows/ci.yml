@@ -107,7 +107,7 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && startsWith(github.ref_name, 'claude/week-') && endsWith(github.ref_name, '-review'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 240 # part 2 took 179.5 of 180 minutes on a slow machine (run 47018820861, 2026-12-03)
     strategy:
       fail-fast: false
       matrix:
