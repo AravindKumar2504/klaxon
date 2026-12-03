@@ -1557,3 +1557,9 @@ Made in the chat that has not seen the note pasted with your hash, at the review
 **On the stack** (your OK: "Yes, run it"). The 8 stack tests passed, and the tool's answer was the same as `main`'s for all 10 containers, setting order included.
 
 **In CI** (your OK: "Push; merge on pass"). CI's full run passed on the pushed branch: 13 of 13 jobs, with all 1,834 mutants caught (1,799 in the 10 parts, 35 on the stack). Then `main` got the fix.
+
+## CI's time limit for the mutation parts (2026-12-03)
+
+Each of CI's 10 mutation parts runs about 180 mutants, one at a time, each against the tests. On a normal machine a part takes about two hours. GitHub's machines vary: in the deploys fix's full run, three parts got slow ones, where the same mutants took up to 1.48 times as long as in week 9's run. So part 2 ended 33 seconds inside its 180-minute limit. At your word ("Yes, raise it"), the limit is now 240 minutes. GitHub allows 360.
+
+**Be ready to explain.** *Why not more parts instead?* That would also work, and shorten the wait. But it changes the part count in CI's job names, the runner's shards and the docs. The limit is one line.
