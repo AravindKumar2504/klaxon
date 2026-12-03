@@ -1555,3 +1555,5 @@ Made in the chat that has not seen the note pasted with your hash, at the review
 - *Does the model still see a bad setting?* Yes, once a deploy declares it, as an on-call engineer sees a change in a deploy record. What it no longer gets is a list of every setting, up front, in its instructions.
 
 **On the stack** (your OK: "Yes, run it"). The 8 stack tests passed, and the tool's answer was the same as `main`'s for all 10 containers, setting order included.
+
+**In CI** (your OK: "Push; merge on pass"). CI's full run passed on the pushed branch: 13 of 13 jobs, with all 1,834 mutants caught (1,799 in the 10 parts, 35 on the stack). Then `main` got the fix.
