@@ -1259,3 +1259,4 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
   3. The new test asks the label and the annotation to name exactly the deploy's settings, in its order. Like the other drift tests, it allows no other label in `compose.yaml` until a test compares it.
   4. The stack test checks all four services' settings, not only the two consumers'.
   5. The mutation list: the 7 mutants of the old list now break where each setting lives (a label, an annotation, the guard, the description), and 13 are new. 1,834 in all.
+- **"Yes, run it"** (Aravind, 2026-12-03 UTC): the fix's stack test, `tests/integration/test_agent_tools.py`, with Docker on only for it, over CI's full run at a push.
