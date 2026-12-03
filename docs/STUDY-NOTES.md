@@ -1591,4 +1591,4 @@ Each of CI's 10 mutation parts runs about 180 mutants, one at a time, each again
 - *What did the wait cost?* The request waited 5 min 35 s. The clock under it showed about 10 more events counted more than once, worth $631, each minute. Its reading at 22:33:31 is logged with your approval (`gate.jsonl`). The model sees none of it.
 - *Can the repair be undone?* Yes: `make repair-undo RUN=<the run's folder>`, its id typed at your terminal, posts each reversed posting again. Not run here.
 
-**Not done.** The commit and the push, each at your word. The audit note and its Gap Account, with the packet. Footage for the demo: this run was not filmed.
+**Not done.** The push, at your word. The commits are `c1f5e27` and `e86e312`. The audit note and its Gap Account, with the packet. Footage for the demo: this run was not filmed.
