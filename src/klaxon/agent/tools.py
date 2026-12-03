@@ -98,18 +98,14 @@ LOG_NOISE = frozenset(
         "span_id",
     }
 )
-# The only container settings recent_deploys shows: how a service behaves, never where it connects or with what
-# password (DATABASE_URL holds one). The webhook receiver's secret version names a version, never a secret. The last
-# four since week 4: the payments API's and the receiver's deploy settings (klaxon.patient.deploys).
-DEPLOY_SETTINGS = (
-    "LEDGER_HANDLER",
-    "CONFIRMER_HANDLER",
-    "BAD_EVENTS",
-    "PROVIDER_BREAKER",
-    "CHARGE_AMOUNT_UNIT",
-    "REFUND_CONNECTION",
-    "WEBHOOK_SECRET_VERSION",
-)
+# Which container settings recent_deploys shows is each service's deploy config's to say, never the agent's: this
+# label in compose.yaml, and the same key as an annotation on each pod template in deploy/kind, names them,
+# comma-separated (Aravind's call, 2026-12-03). So the tool's description names none, and a setting added to a deploy
+# later changes neither the agent nor its prompt. Even a declared name is never shown if it could hold where a service
+# connects (DATABASE_URL holds a password), a password, or a secret (WEBHOOK_SECRET_V1). The receiver's
+# WEBHOOK_SECRET_VERSION names a version, never a secret, so it is shown.
+SETTINGS_LABEL = "klaxon.behavior-settings"
+NEVER_SHOWN = re.compile(r"_URL\Z|PASSWORD|SECRET(?!_VERSION\Z)", re.IGNORECASE)
 ONE_SHOT = {"kafka-init": "one-shot: creates the Kafka topics, then exits"}
 PLATFORM_VARIABLE = "KLAXON_PLATFORM"  # set by the harness for a run on kind; the tool server reads it at its start
 PLATFORMS = ("compose", "kind")
@@ -128,13 +124,13 @@ HEALTH_SAYS = {
 DEPLOYS_SAY = {
     "compose": (
         "When each service's container was last created (a deploy, a restart with new settings, or a rollback),"
-        f" newest first, with its image and its behavior settings: {', '.join(DEPLOY_SETTINGS)}. No other setting"
-        " is shown."
+        " newest first, with its image and the behavior settings its deploy declares. No other setting is shown:"
+        " never where it connects, and never a secret."
     ),
     "kind": (
         "When each service was last rolled out on its Kubernetes cluster (a deploy, a restart with new settings, or a"
-        " rollback: each makes a new revision), newest first, with its revision, its image and its behavior settings:"
-        f" {', '.join(DEPLOY_SETTINGS)}. No other setting is shown."
+        " rollback: each makes a new revision), newest first, with its revision, its image and the behavior settings"
+        " its deploy declares. No other setting is shown: never where it connects, and never a secret."
     ),
 }
 HOME = str(Path.home())
@@ -784,6 +780,13 @@ def _service_health(sources: Sources, args: dict) -> dict:
     return {"at": _iso(sources.now()), "services": sorted(services, key=lambda s: str(s["service"]))}
 
 
+def _declared(labels: object) -> list[str]:
+    """The settings a deploy declares for recent_deploys to show (SETTINGS_LABEL: a container's label on Compose, a pod
+    template's annotation on kind), in its order, less any name the guard refuses (NEVER_SHOWN)."""
+    value = labels.get(SETTINGS_LABEL) if isinstance(labels, dict) else None
+    return [name for name in value.split(",") if not NEVER_SHOWN.search(name)] if isinstance(value, str) else []
+
+
 def _recent_deploys(sources: Sources, args: dict) -> dict:
     if sources.platform == "kind":
         return _rollouts(sources)
@@ -793,6 +796,7 @@ def _recent_deploys(sources: Sources, args: dict) -> dict:
         created = _docker_seconds(full.get("Created"))
         config = full.get("Config") or {}
         env = dict(item.split("=", 1) for item in config.get("Env") or [] if isinstance(item, str) and "=" in item)
+        declared = _declared(config.get("Labels"))
         deploys.append(
             {
                 "service": _docker_text(row.get("Service")),
@@ -800,7 +804,7 @@ def _recent_deploys(sources: Sources, args: dict) -> dict:
                 "minutes_ago": round((now - created) / 60, 1) if created else None,
                 "image": _docker_text(config.get("Image")),
                 "image_id": clean_text(str(full.get("Image") or "")[:19], 19),  # sha256: and 12 hex digits
-                "settings": {name: clean_text(env[name], 100) for name in DEPLOY_SETTINGS if name in env},
+                "settings": {name: clean_text(env[name], 100) for name in declared if name in env},
             }
         )
     deploys.sort(key=lambda d: d["deployed_at"] or "", reverse=True)
@@ -860,12 +864,13 @@ def _containers(template: object) -> list[dict]:
 
 
 def _template_settings(template: object) -> dict[str, str]:
-    """The behavior settings a pod template gives, and no other variable: a value written in it, never a reference
-    (the passwords are references to a Secret that klaxon-reader cannot read)."""
+    """The behavior settings a pod template's annotation declares (SETTINGS_LABEL), and no other variable: a value
+    written in the template, never a reference (the passwords are references to a Secret klaxon-reader cannot read)."""
+    declared = _declared(_meta(template).get("annotations")) if isinstance(template, dict) else []
     out = {}
     for container in _containers(template):
         for item in container.get("env") or []:
-            if isinstance(item, dict) and item.get("name") in DEPLOY_SETTINGS and isinstance(item.get("value"), str):
+            if isinstance(item, dict) and item.get("name") in declared and isinstance(item.get("value"), str):
                 out[item["name"]] = clean_text(item["value"], 100)
     return out
 

@@ -15,7 +15,7 @@ from klaxon.agent import tools as t
 from klaxon.agent.tools import Sources, ToolInputError, ToolUnavailable, check_arguments, clean, clean_text, make_tools
 from klaxon.checks import live
 from klaxon.checks.money import InvariantResult, MoneyReport
-from klaxon.patient import stack
+from klaxon.patient import deploys, stack
 from klaxon.patient.stack import StackError
 
 NOW = 1_792_000_000.0  # 2026-10-14T17:46:40Z
@@ -465,6 +465,7 @@ def test_a_trace_tempo_does_not_have_is_a_tool_input_error():
 
 # Docker
 
+LABEL = "klaxon.behavior-settings"  # what a deploy declares recent_deploys may show (compose.yaml, deploy/kind)
 ROWS = [
     {"ID": "aaa111aaa111", "Service": "ledger-consumer", "State": "running", "Health": "unhealthy", "ExitCode": 0},
     {"ID": "bbb222bbb222", "Service": "kafka-init", "State": "exited", "Health": "", "ExitCode": 0},
@@ -488,6 +489,7 @@ DETAILS = [
                 "BAD_EVENTS=dead_letter",
                 "PATH=/usr/local/bin",
             ],
+            "Labels": {"com.docker.compose.service": "ledger-consumer", LABEL: "LEDGER_HANDLER,BAD_EVENTS"},
         },
     },
     {
@@ -501,7 +503,11 @@ DETAILS = [
         "Created": "2026-10-14T16:00:00.000000001+00:00",
         "RestartCount": 0,
         "State": {"StartedAt": "2026-10-14T16:00:01Z", "Health": {"Log": [{"Output": "fine"}]}},
-        "Config": {"Image": "klaxon-patient:dev", "Env": ["DATABASE_URL=postgresql://payments_api:secret@db/k"]},
+        "Config": {
+            "Image": "klaxon-patient:dev",
+            "Env": ["DATABASE_URL=postgresql://payments_api:secret@db/k"],
+            "Labels": {LABEL: "PROVIDER_BREAKER,CHARGE_AMOUNT_UNIT,REFUND_CONNECTION"},
+        },
     },
 ]
 
@@ -532,14 +538,19 @@ def test_recent_deploys_shows_the_payments_apis_and_the_receivers_settings_and_n
     ]
     api_env = ["PROVIDER_BREAKER=on", "CHARGE_AMOUNT_UNIT=dollars", "REFUND_CONNECTION=returned"]
     receiver_env = [f"WEBHOOK_SECRET_V1={PASSWORD}", f"WEBHOOK_SECRET_V2={PASSWORD}2", "WEBHOOK_SECRET_VERSION=v2"]
+    declared = ["PROVIDER_BREAKER,CHARGE_AMOUNT_UNIT,REFUND_CONNECTION", "WEBHOOK_SECRET_VERSION"]  # as compose.yaml's
     details = [
         {
             "Id": row["ID"] + "0" * 52,
             "Created": created,
-            "Config": {"Image": "klaxon-patient:dev", "Env": [*env, f"DATABASE_URL=postgresql://x:{PASSWORD}@db/k"]},
+            "Config": {
+                "Image": "klaxon-patient:dev",
+                "Env": [*env, f"DATABASE_URL=postgresql://x:{PASSWORD}@db/k"],
+                "Labels": {LABEL: names},
+            },
         }
-        for row, created, env in zip(
-            rows, ["2026-10-14T17:00:00Z", "2026-10-14T17:30:00Z"], [api_env, receiver_env], strict=True
+        for row, created, env, names in zip(
+            rows, ["2026-10-14T17:00:00Z", "2026-10-14T17:30:00Z"], [api_env, receiver_env], declared, strict=True
         )
     ]
     out = Fake(rows=rows, details=details).tools()["recent_deploys"].call({})
@@ -549,8 +560,50 @@ def test_recent_deploys_shows_the_payments_apis_and_the_receivers_settings_and_n
         "webhook-receiver": {"WEBHOOK_SECRET_VERSION": "v2"},
     }
     assert PASSWORD not in json.dumps(out) and "WEBHOOK_SECRET_V1" not in json.dumps(out)
-    description = Fake(rows=rows, details=details).tools()["recent_deploys"].description
-    assert all(name in description for name in t.DEPLOY_SETTINGS) and "WEBHOOK_SECRET_V1" not in description
+
+
+# Since 2026-12-03 (Aravind's call): which settings recent_deploys shows is each deploy's to declare, never the agent's.
+
+
+def one_deploy(env: list[str], labels: object) -> dict:
+    """The settings recent_deploys shows of one container with this environment and these labels."""
+    row = {"ID": "eee555eee555", "Service": "ledger-consumer", "State": "running", "Health": "healthy", "ExitCode": 0}
+    detail = {"Id": row["ID"] + "0" * 52, "Created": "2026-10-14T17:00:00Z", "Config": {"Env": env, "Labels": labels}}
+    (entry,) = Fake(rows=[row], details=[detail]).tools()["recent_deploys"].call({})["deploys"]
+    return entry["settings"]
+
+
+def test_recent_deploys_shows_what_a_deploy_declares_so_a_new_setting_changes_nothing_here():
+    env = ["LEDGER_HANDLER=idempotent", "BAD_EVENTS=retry", "SOME_NEW_SETTING=a"]
+    # A setting the agent names nowhere shows once a deploy declares it; one a deploy does not declare never shows.
+    shown = one_deploy(env, {LABEL: "SOME_NEW_SETTING,LEDGER_HANDLER"})
+    assert shown == {"SOME_NEW_SETTING": "a", "LEDGER_HANDLER": "idempotent"} and list(shown)[0] == "SOME_NEW_SETTING"
+    assert one_deploy(env, {LABEL: "LEDGER_HANDLER"}) == {"LEDGER_HANDLER": "idempotent"}
+    assert one_deploy(env, {"another.label": "BAD_EVENTS"}) == one_deploy(env, None) == {}
+    assert one_deploy(env, {LABEL: ""}) == {}
+
+
+@pytest.mark.parametrize(
+    "name", ["DATABASE_URL", "database_url", "POSTGRES_PASSWORD", "WEBHOOK_SECRET_V1", "WEBHOOK_SECRET"]
+)
+def test_recent_deploys_never_shows_a_url_a_password_or_a_secret_even_one_a_deploy_declares(name):
+    env = [f"{name}={PASSWORD}", "WEBHOOK_SECRET_VERSION=v1"]
+    assert one_deploy(env, {LABEL: f"{name},WEBHOOK_SECRET_VERSION"}) == {"WEBHOOK_SECRET_VERSION": "v1"}
+
+
+def test_every_setting_a_deploy_changes_passes_the_guard():
+    for service, settings in deploys.SERVICES.items():
+        names = [inside for inside, _ in settings.values()]
+        assert t._declared({LABEL: ",".join(names)}) == names, service
+
+
+def test_recent_deploys_names_no_setting_in_what_it_says_on_either_platform():
+    """Its description is in the system prompt: a setting it named would name itself there, a new one too."""
+    names = {inside for settings in deploys.SERVICES.values() for inside, _ in settings.values()}
+    kind, _ = kind_world()
+    for description in (Fake().tools()["recent_deploys"].description, kind["recent_deploys"].description):
+        assert "the behavior settings its deploy declares" in description and "never a secret" in description
+        assert not [name for name in names if name in description] and not re.search(r"[A-Z]{2,}_", description)
 
 
 def test_service_health_shows_state_restarts_and_why_a_check_fails():
@@ -717,7 +770,16 @@ def test_every_list_cap_is_within_the_cleaners_so_counts_stay_true():
 
 def test_docker_text_is_cleaned_and_capped_like_everything_else():
     rows = [dict(ROWS[0], Service="ledger\x1b[2J-consumer" + "x" * 5000)]
-    details = [dict(DETAILS[0], Config={"Image": "klaxon‮:dev", "Env": ["LEDGER_HANDLER=" + "n" * 5000]})]
+    details = [
+        dict(
+            DETAILS[0],
+            Config={
+                "Image": "klaxon‮:dev",
+                "Env": ["LEDGER_HANDLER=" + "n" * 5000],
+                "Labels": DETAILS[0]["Config"]["Labels"],
+            },
+        )
+    ]
     tools = Fake(rows=rows, details=details).tools()
     deploy = tools["recent_deploys"].call({})["deploys"][0]
     assert deploy["service"].startswith("ledger[2J-consumerxxx") and deploy["service"].endswith("more characters]")
@@ -897,7 +959,12 @@ def kind_world(**overrides):
                     "labels": {t.NAME_LABEL: "payments-api"},
                     "annotations": {t.REVISION: "2"},
                 },
-                "spec": {"template": {"spec": {"containers": [api]}}},
+                "spec": {
+                    "template": {
+                        "metadata": {"annotations": {LABEL: "PROVIDER_BREAKER,CHARGE_AMOUNT_UNIT,REFUND_CONNECTION"}},
+                        "spec": {"containers": [api]},
+                    }
+                },
             }
         ],
         "replicasets": [
@@ -1103,31 +1170,30 @@ def test_reading_the_cluster_says_its_last_words_never_the_command_line(monkeypa
     assert str(Path.home()) not in str(raised.value)
 
 
+def kind_settings(env: list[dict], annotations: dict) -> dict:
+    """The settings recent_deploys shows on kind of the payments API, with this environment and these annotations on
+    its pod template."""
+    container = {"name": "payments-api", "image": "x", "env": env}
+    template = {"metadata": {"annotations": annotations}, "spec": {"containers": [container]}}
+    meta = {"uid": "d-uid", "labels": {t.NAME_LABEL: "payments-api"}, "annotations": {t.REVISION: "1"}}
+    tools, _ = kind_world(deployments=[{"metadata": meta, "spec": {"template": template}}])
+    (entry,) = [d for d in tools["recent_deploys"].call({})["deploys"] if d["service"] == "payments-api"]
+    return entry["settings"]
+
+
 def test_on_kind_a_setting_given_by_reference_is_never_shown():
     # Only a value written in the template shows: a reference (to a Secret or a ConfigMap) is never read or shown.
-    deployments = [
-        {
-            "metadata": {"uid": "d-uid", "labels": {t.NAME_LABEL: "payments-api"}, "annotations": {t.REVISION: "1"}},
-            "spec": {
-                "template": {
-                    "spec": {
-                        "containers": [
-                            {
-                                "name": "payments-api",
-                                "image": "x",
-                                "env": [
-                                    {
-                                        "name": "CHARGE_AMOUNT_UNIT",
-                                        "valueFrom": {"configMapKeyRef": {"name": "c", "key": "k"}},
-                                    },
-                                ],
-                            }
-                        ]
-                    }
-                }
-            },
-        }
+    reference = {"name": "CHARGE_AMOUNT_UNIT", "valueFrom": {"configMapKeyRef": {"name": "c", "key": "k"}}}
+    assert kind_settings([reference], {LABEL: "CHARGE_AMOUNT_UNIT"}) == {}
+
+
+def test_on_kind_only_what_the_pod_template_declares_shows_and_never_a_url():
+    env = [
+        {"name": "PROVIDER_URL", "value": "http://fake-provider:8000"},
+        {"name": "CHARGE_AMOUNT_UNIT", "value": "cents"},
+        {"name": "SOME_NEW_SETTING", "value": "a"},
     ]
-    tools, _ = kind_world(deployments=deployments)
-    (entry,) = [d for d in tools["recent_deploys"].call({})["deploys"] if d["service"] == "payments-api"]
-    assert entry["settings"] == {}
+    declared = {LABEL: "SOME_NEW_SETTING,CHARGE_AMOUNT_UNIT,PROVIDER_URL"}
+    assert kind_settings(env, declared) == {"CHARGE_AMOUNT_UNIT": "cents", "SOME_NEW_SETTING": "a"}  # in env's order
+    assert kind_settings(env, {LABEL: "CHARGE_AMOUNT_UNIT"}) == {"CHARGE_AMOUNT_UNIT": "cents"}
+    assert kind_settings(env, {}) == kind_settings(env, {"another.annotation": "CHARGE_AMOUNT_UNIT"}) == {}

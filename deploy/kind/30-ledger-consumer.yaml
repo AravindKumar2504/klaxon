@@ -16,6 +16,8 @@ spec:
   template:
     metadata:
       labels: { app.kubernetes.io/name: ledger-consumer, app.kubernetes.io/part-of: klaxon }
+      # What Klaxon's recent_deploys tool may show, as compose.yaml's label says
+      annotations: { klaxon.behavior-settings: "LEDGER_HANDLER,BAD_EVENTS" }
     spec:
       enableServiceLinks: false
       shareProcessNamespace: true # Compose's init: true (see 10-fake-provider.yaml)

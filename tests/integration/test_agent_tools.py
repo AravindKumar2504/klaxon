@@ -15,6 +15,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from klaxon.agent.tools import ToolInputError, make_tools
+from klaxon.patient import deploys
 from klaxon.patient.stack import REPO
 
 from .conftest import PASSWORDS
@@ -105,10 +106,14 @@ def test_recent_deploys_shows_behavior_settings_and_no_password_from_the_real_co
     settings = {d["service"]: d["settings"] for d in out["deploys"]}
     assert set(settings["ledger-consumer"]) == {"LEDGER_HANDLER", "BAD_EVENTS"}
     assert set(settings["payment-confirmer"]) == {"CONFIRMER_HANDLER", "BAD_EVENTS"}
+    # Since 2026-12-03 each container's label declares them: each of the four shows its deploy's settings, in order.
+    for service, declared in deploys.SERVICES.items():
+        assert list(settings[service]) == [inside for inside, _ in declared.values()], service
+    assert not [service for service, shown in settings.items() if shown and service not in deploys.SERVICES]
     text = json.dumps(out)
     # The real containers' DATABASE_URLs hold these local development passwords; none may leave the tool.
     assert not [role for role, password in PASSWORDS.items() if password in text]
-    assert "DATABASE_URL" not in text and "postgresql://" not in text
+    assert "DATABASE_URL" not in text and "postgresql://" not in text and "WEBHOOK_SECRET_V1" not in text
 
 
 def test_the_money_check_runs_through_the_read_only_role(tools):
