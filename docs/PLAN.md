@@ -81,7 +81,7 @@ It replaces the schedule's rows from week 9 on. Klaxon adds a repair proof for m
 | Mon Nov 30 to Wed Dec 2 | Week 9's injection pass, as planned, with planted lines that blame an innocent service or say "false alarm, no action" (logs and span attributes only) | OK its live runs |
 | Thu Dec 3 to Fri Dec 4 | The README's one-screen top; his review of weeks 8 and 9 together; the push | Review them; the push at his word |
 | Sat Dec 5 | INFO's controlled failure: one gated run on fault 1. He writes his prediction first. The money check finds the books still wrong after the rollback. He reviews the repair plan and applies it with `make repair-apply`, and the money check passes. Fault 5's gated run in the same Docker session (done early, on 2026-11-30) | Predict; approve; apply |
-| Sun Dec 6 to Sun Dec 13 | The held-out faults: the deploys tool's leak fixed, the agent frozen and tagged, the faults built, each run on the frozen plain loop with seeds 7, 8 and 9 | Show the file; label the runs |
+| Sun Dec 6 to Sun Dec 13 | The held-out faults: the deploys tool's leak fixed (built early, on 2026-12-03 UTC), the agent frozen and tagged, the faults built, each run on the frozen plain loop with seeds 7, 8 and 9 | Show the file; label the runs |
 | Sun Dec 13 to Sun Dec 20 | INFO's ten-document packet, the stranger run, the 5-minute demo in his own voice, Frictional, and the GitHub posting | His writing, his voice, his stranger |
 
 If CSYE 7374's final comes before about Dec 12, the held-out faults run on Dec 6.

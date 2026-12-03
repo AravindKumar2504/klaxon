@@ -1537,3 +1537,19 @@ Made in the chat that has not seen the note pasted with your hash, at the review
 **The merge.** CI's full run passed all 13 jobs on `5497de3`, the mutation list's 10 parts among them. `main` was then fast-forwarded to `afed1b5` and pushed, and main's own run passed. Weeks 8 and 9 are in `main`.
 
 **The kind line moves after Dec 4** (your call: "Yes, move it"). On kind, the rollback tool's description still says the container "is recreated, so the service pauses while it restarts"; the payments API and the receiver roll over with no pause (known gap 14 (g); week 6's notes, above). It errs on the safe side: a person approving is told of a pause that does not happen. Changing it changes the prompt, and the plain loop is frozen on Dec 6, so it stays as it is while the held-out faults run.
+
+## The deploys tool's leak, fixed before the freeze (2026-12-03)
+
+**What leaked.** `recent_deploys` shows each service's behavior settings, the ones a deploy changes. Its description, which the system prompt lists, named all seven. A bad setting added later for a held-out fault would have shown up in that list, in every run's prompt: a hint the other cases never gave. The list also sat in the agent's code. So adding a setting after the freeze would have changed the very agent the freeze fixes in place, and `git diff heldout-freeze -- src/klaxon/agent` would show it.
+
+**The fix, in three parts** (your call: "Yes, build it").
+- The description says "the behavior settings its deploy declares" and names none. Each prompt got 63 characters shorter.
+- Each service's deploy config declares its settings: a Compose label, `klaxon.behavior-settings`, and the same key as an annotation on its kind pod template. The tools already read both places: a container's labels come with `docker inspect`, and the pod template comes with each Deployment. A test keeps both equal to `klaxon.patient.deploys`, so they cannot drift.
+- A guard in the agent still refuses a URL, a password or a secret, even one a deploy declares. The deploy config is ours, but one wrong line there should not leak a password.
+
+**What did not change.** On today's stack, the tool shows the same settings, in the same order. Saved runs replay as before, since a replay serves the tool descriptions as they were recorded.
+
+**Be ready to explain.**
+- *Why not just shorten the description?* The list would still live in the agent. A held-out fault with a new setting would then need an agent change after the freeze, and the freeze is the proof that the agent did not change.
+- *Why a label and an annotation?* Each platform's tool reads what is already there: each container's labels on Compose, each Deployment's pod template on kind. Kind's deploys and rollbacks change only the settings' values, so the annotation stays with every revision.
+- *Does the model still see a bad setting?* Yes, once a deploy declares it, as an on-call engineer sees a change in a deploy record. What it no longer gets is a list of every setting, up front, in its instructions.

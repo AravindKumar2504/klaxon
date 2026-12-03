@@ -1248,3 +1248,14 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
 ## 2026-12-02 (the rollback tool's line on kind)
 
 - **"Yes, move it"** (Aravind, 2026-12-02 UTC): the rollback tool's line on kind (STATUS, known gap 14 (g)) moves after Dec 4, with the rest of the kind work, with no date set. On 2026-11-16 he had left it for week 9's safety pass, and the moves of 2026-11-29 did not name it. It changes the prompt, so it stays as it is while the held-out faults run on the frozen loop.
+
+## 2026-12-03 (the deploys tool's leak, fixed before the freeze)
+
+- **"Deploys tool fix"** (Aravind, 2026-12-03 UTC): the next step, of those offered: fix the deploys tool's leak before the freeze, offline, shown to him first.
+- **"Yes, build it"** (Aravind, 2026-12-03 UTC): the fix as shown. (1) `recent_deploys`'s description names no setting, on Compose and on kind. (2) The list of settings it shows moves out of the agent, into each service's deploy config: a label `klaxon.behavior-settings` on the four Compose services, and the same key as an annotation on each kind pod template, with a test that checks both against `klaxon.patient.deploys`. (3) A guard in the agent never shows a declared URL, password or secret. Today's output stays the same. On a new branch from `main`, `claude/deploys-tool-fix`.
+- **Defaults, for his review:**
+  1. The guard's secret rule is broader than shown ("a secret by version, like `WEBHOOK_SECRET_V1`"): any name that holds `SECRET` and does not end in `SECRET_VERSION`. So a bare `WEBHOOK_SECRET`, the fake provider's, is refused too. The guard ignores case.
+  2. The order of the settings shown: the label's on Compose, which is each service's order as before, and the pod template's environment on kind, as before.
+  3. The new test asks the label and the annotation to name exactly the deploy's settings, in its order. Like the other drift tests, it allows no other label in `compose.yaml` until a test compares it.
+  4. The stack test checks all four services' settings, not only the two consumers'.
+  5. The mutation list: the 7 mutants of the old list now break where each setting lives (a label, an annotation, the guard, the description), and 13 are new. 1,834 in all.
