@@ -1565,3 +1565,30 @@ Made in the chat that has not seen the note pasted with your hash, at the review
 Each of CI's 10 mutation parts runs about 180 mutants, one at a time, each against the tests. On a normal machine a part takes about two hours. GitHub's machines vary: in the deploys fix's full run, three parts got slow ones, where the same mutants took up to 1.48 times as long as in week 9's run. So part 2 ended 33 seconds inside its 180-minute limit. At your word ("Yes, raise it"), the limit is now 240 minutes. GitHub allows 360.
 
 **Be ready to explain.** *Why not more parts instead?* That would also work, and shorten the wait. But it changes the part count in CI's job names, the runner's shards and the docs. The limit is one line.
+
+## The controlled failure (run 2026-12-03, planned for Sat Dec 5)
+
+`docs/PLAN.md` lists four parts for INFO's controlled failure: predicted first, triggered, caught by an independent check, recovered with review. Here is each part, and the file that shows it.
+
+1. **Predicted.** Your `evidence/week9/controlled-failure/prediction.md`, committed as `19d2f28` at 22:21:09 UTC. The run's `run.json` names that commit, so the run itself shows it came after.
+2. **Triggered.** `klaxon.faults` deployed the ledger consumer with `LEDGER_HANDLER=naive` (deploy 321). From then on, each webhook the provider sent again after a lost acknowledgement was booked again.
+3. **Caught by an independent check.** The money check reads the books and the provider's records, and knows nothing of the fault. It failed 2 of its 5 invariants, and the alert rules raised `MoneyCheckFailed` 17.3 s after the fault. Klaxon's loop diagnosed from that alert and its read-only tools.
+4. **Recovered, with review, in two steps.** Your approval of the rollback (r-14a9) stopped new damage. Verification passed, but the money check still failed: a rollback repairs nothing already booked. The repair proof planned the repair and proved it on a copy. You read the plan and applied it (p-c894), and the money check passed, all five invariants.
+
+**Your prediction beside the files** (facts for your audit note; the judgment is yours):
+- The failure you expected: one provider webhook booked as more than one ledger transaction. The run: 64 events booked more than once by the time of the rollback, 4 of them three times (`repair-plan.json`).
+- The symptoms: the payments API working normally, the ledger above the provider but still balanced, `posted_exactly_once` and `matches_provider` failing, `MoneyCheckFailed`. The run: all 1,842 payments succeeded for the clients (`postmortem.md`, "Impact"); the ledger $493.23 ahead at the alert; `ledger_balanced` passed; the alert was `MoneyCheckFailed`, on those two invariants.
+- The detection: the money check, then logs and traces showing one event at different Kafka offsets. The run: the alert came from the money check, and the diagnosis cited `evt_000308`, booked from partition 0 offsets 100, 101 and 103 (its evidence c3).
+- The recovery: the idempotent handler back, compensating reversals reviewed and approved, then the money check again. The run: rollback r-14a9, plan p-c894 applied by you, and the money check passed.
+- What the run showed beyond it: the damage grew while the request waited, from 9 events right before the request to 64 right after the rollback. The request waited 5 min 35 s for your approval.
+
+**Be ready to explain.**
+- *Verification passed, yet the books were wrong. How?* Verification asks whether the stack is healthy and whether the cause is gone. Both were yes. The money is reported apart. The run says: "passed; the cause is removed, and the money is not right" (`run.json`). A rollback stops new double postings, and repairs none already booked.
+- *Why 68 postings and $4,190.84, when the check said 64 events and $3,553.82?* Four events were booked three times, two extra postings each: 68 postings for 64 events. And 7 of the 68 are refunds. A refund's posting moves the clearing balance the other way, so the net is $3,872.33 of payments less $318.51 of refunds: $3,553.82. The postmortem draft could not explain it (known gap 21); `repair-plan.json` can.
+- *Why did the repair add 1,229 rows to `processed_events`?* The naive handler keeps no rows in that table. The idempotent handler checks it, so after the rollback a late copy of any event the naive handler booked would have been booked again (known gap 18 (a)). Now such a copy is skipped (`src/klaxon/money_repair.py`, step c).
+- *Why do you apply it, and not Klaxon?* Your decision of 2026-10-19: reversing double postings stays with a person, because it moves money and needs more care. On 2026-11-26 you chose the repair proof over a repair committed by Klaxon after a second approval. Code proves the plan on a copy; you apply it.
+- *Why wait for the run to end?* So the run's record shows the books as the rollback left them. The repair finds the plan's postings again inside its transaction anyway.
+- *What did the wait cost?* The request waited 5 min 35 s. The clock under it showed about 10 more events counted more than once, worth $631, each minute. Its reading at 22:33:31 is logged with your approval (`gate.jsonl`). The model sees none of it.
+- *Can the repair be undone?* Yes: `make repair-undo RUN=<the run's folder>`, its id typed at your terminal, posts each reversed posting again. Not run here.
+
+**Not done.** The commit and the push, each at your word. The audit note and its Gap Account, with the packet. Footage for the demo: this run was not filmed.

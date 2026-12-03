@@ -1267,3 +1267,18 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
 
 - **"Yes, raise it"** (Aravind, 2026-12-03 UTC): each mutation part in CI may run 240 minutes, up from 180, before the next full run. In [run 47018820861](https://github.com/AravindKumar2504/klaxon/actions/runs/47018820861), part 2 ended 33 seconds inside its 180 minutes, on a slow machine (`STATUS.md`, The held-out faults, at the end). One line in `.github/workflows/ci.yml`, with a comment that says why. GitHub allows a job 360 minutes. On a new branch from `main`, `claude/ci-mutants-limit`.
 - **"Push to main"** (Aravind, 2026-12-03 UTC): the change, fast-forwarded into `main` and pushed.
+
+## 2026-12-03 (INFO 7375's controlled failure, run early)
+
+- **His prediction, typed and committed first.** He typed it in his own terminal, at the path offered (`evidence/week9/controlled-failure/prediction.md`), and committed it himself: `19d2f28`, "Record controlled failure prediction", at 22:21:09 UTC. Nothing in it was drafted for him.
+- **"saved the file and did some more things, continue from there"** (Aravind, 2026-12-03 UTC, Thu Dec 3 in the evening, Boston time), after his own `make up` failed with Docker off: the go-ahead for the fresh stack and the gated run on fault 1, moved up from Sat Dec 5.
+- **His approval**: request r-14a9, its id typed at his own terminal at 22:34:18 UTC (`make approve`).
+- **His repair**: plan p-c894, its id typed at his own terminal at 22:40:02 UTC (`make repair-apply`).
+- **"i didnt do the screen rec, why do we need to do that?"** (Aravind, 2026-12-03 UTC). The recording was only for the 5-minute demo: the plan filmed the damage clock this day (STATUS, Week 9, item 2). Not filmed. The run's files hold the controlled failure, and footage for the demo is still open.
+- **"Yes, draft it"** (Aravind, 2026-12-03 UTC): the run's postmortem draft.
+- **Defaults, for his review:**
+  1. The run's folder: `evidence/week9/controlled-failure/`, beside his prediction, set with the module's `--evidence-dir`, as for fault 5's run of 2026-11-30. `make investigate-fault` saves only to `evidence/week4/`. Under `evidence/week*/`, the replay tests, the panel and `make eval-report` find it.
+  2. The run's settings: 10 steps and 8 tool calls, as in every gated run since the pilot; the module's defaults for the rest: Opus 5.5, 3 new payments a second, seed 7.
+  3. His repair waited until the run had ended, so the run's own record shows the books as the rollback left them. The plan is found again inside the repair's transaction either way.
+  4. The money check after his repair (`make check`), saved beside the run as `money-check-after-repair.txt`, with its command and time, and as `money-check-after-repair.json` (`python -m klaxon.checks.live --json`, a second later).
+  5. Docker stopped once that check passed: the replay and the postmortem draft need no stack.
