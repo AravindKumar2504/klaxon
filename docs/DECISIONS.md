@@ -1265,3 +1265,4 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
 ## 2026-12-03 (CI: more time for each mutation part)
 
 - **"Yes, raise it"** (Aravind, 2026-12-03 UTC): each mutation part in CI may run 240 minutes, up from 180, before the next full run. In [run 47018820861](https://github.com/AravindKumar2504/klaxon/actions/runs/47018820861), part 2 ended 33 seconds inside its 180 minutes, on a slow machine (`STATUS.md`, The held-out faults, at the end). One line in `.github/workflows/ci.yml`, with a comment that says why. GitHub allows a job 360 minutes. On a new branch from `main`, `claude/ci-mutants-limit`.
+- **"Push to main"** (Aravind, 2026-12-03 UTC): the change, fast-forwarded into `main` and pushed.
