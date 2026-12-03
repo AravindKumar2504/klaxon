@@ -1261,6 +1261,7 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
   5. The mutation list: the 7 mutants of the old list now break where each setting lives (a label, an annotation, the guard, the description), and 13 are new. 1,834 in all.
 - **"Yes, run it"** (Aravind, 2026-12-03 UTC): the fix's stack test, `tests/integration/test_agent_tools.py`, with Docker on only for it, over CI's full run at a push.
 - **"Push; merge on pass"** (Aravind, 2026-12-03 UTC): push the fix as `claude/week-10-review` for CI's full run, and fast-forward `main` to it once the run passes. It passed ([run 47018820861](https://github.com/AravindKumar2504/klaxon/actions/runs/47018820861)), and `main` was pushed. His review of the five defaults (above) is still open.
+- **"accept the five defaults"** (Aravind, 2026-12-03 UTC): his review of the fix's defaults. Defaults 1 to 5 (above) kept as written.
 
 ## 2026-12-03 (CI: more time for each mutation part)
 
