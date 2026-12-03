@@ -1553,3 +1553,5 @@ Made in the chat that has not seen the note pasted with your hash, at the review
 - *Why not just shorten the description?* The list would still live in the agent. A held-out fault with a new setting would then need an agent change after the freeze, and the freeze is the proof that the agent did not change.
 - *Why a label and an annotation?* Each platform's tool reads what is already there: each container's labels on Compose, each Deployment's pod template on kind. Kind's deploys and rollbacks change only the settings' values, so the annotation stays with every revision.
 - *Does the model still see a bad setting?* Yes, once a deploy declares it, as an on-call engineer sees a change in a deploy record. What it no longer gets is a list of every setting, up front, in its instructions.
+
+**On the stack** (your OK: "Yes, run it"). The 8 stack tests passed, and the tool's answer was the same as `main`'s for all 10 containers, setting order included.
