@@ -17,8 +17,9 @@ import pytest
 import yaml
 
 from klaxon import traffic
+from klaxon.agent import tools
 from klaxon.demo import under_traffic
-from klaxon.patient import cluster, stack
+from klaxon.patient import cluster, deploys, stack
 
 COMPOSE = yaml.safe_load((cluster.REPO / "compose.yaml").read_text())
 SERVICES = COMPOSE["services"]
@@ -106,6 +107,22 @@ def test_our_image_is_never_pulled_and_each_other_image_is_pinned(name):
 def test_no_service_variables_and_init_as_compose_yaml_has_it(name):
     assert pod(name)["enableServiceLinks"] is False  # no SERVICE_HOST-style variables: the environment is compose's
     assert pod(name).get("shareProcessNamespace", False) == SERVICES[name].get("init", False)
+
+
+@pytest.mark.parametrize("name", sorted(SERVICES))
+def test_each_declares_the_settings_a_deploy_changes_for_recent_deploys_and_kind_the_same(name):
+    """Since 2026-12-03 (Aravind's call): which settings Klaxon's recent_deploys shows is each deploy's to say, a label
+    here and the same annotation on kind's pod template. The four services a deploy changes declare exactly its
+    behavior settings (klaxon.patient.deploys), in its order; no other service declares any, and no other label is
+    set until a test compares it."""
+    labels = SERVICES[name].get("labels") or {}
+    annotations = (WORKLOADS[name]["spec"]["template"].get("metadata") or {}).get("annotations") or {}
+    assert set(labels) <= {tools.SETTINGS_LABEL} and annotations.get(tools.SETTINGS_LABEL) == labels.get(
+        tools.SETTINGS_LABEL
+    )
+    wanted = [inside for inside, _ in deploys.SERVICES[name].values()] if name in deploys.SERVICES else None
+    declared = labels.get(tools.SETTINGS_LABEL)
+    assert (declared.split(",") if declared is not None else None) == wanted
 
 
 @pytest.mark.parametrize("name", sorted(n for n in SERVICES if "healthcheck" in SERVICES[n]))
@@ -640,7 +657,7 @@ def test_the_make_targets_drive_this_module():
 # compares (user, ulimits, stop_grace_period, a health check's disable) fails here until a test compares it. The image's
 # build is Compose's own: make kind-up builds it with Compose.
 COMPARED = {"image", "build", "command", "entrypoint", "environment", "ports", "volumes", "healthcheck", "depends_on"}
-COMPARED |= {"restart", "init"}
+COMPARED |= {"restart", "init", "labels"}  # labels since 2026-12-03: the settings recent_deploys may show (below)
 CHECKED = {"test", "interval", "timeout", "retries", "start_period", "start_interval"}
 
 
