@@ -1631,4 +1631,6 @@ Each of CI's 10 mutation parts runs about 180 mutants, one at a time, each again
 - *Be ready to explain the gap.* The right answer says the READ permission was revoked, and the payments-api deploy is a decoy. The diagnosis said Kafka refused the ledger consumer, and that the tools cannot show why ("for example a changed or removed ACL or credential"). It called the payments-api deploy "probably a coincidence, but it is not ruled out".
 - *Brier 0.490.* The run said 0.7 confidence, and by your label it did not fully name the cause: (0.7 - 0) squared is 0.49.
 
-**Next.** Your call on the refused replies.
+**Your call** ("Yes, keep it"). The held-out result stands as the frozen agent gave it: 1 of 6 by the rule, 0 of 6 with your label first. The five refused replies are reported beside it, never graded.
+
+**Next.** Your review of the defaults (1 to 25), and your word on the push.
