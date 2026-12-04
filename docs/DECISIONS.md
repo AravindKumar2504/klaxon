@@ -1307,3 +1307,8 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
   16. The held-out faults run through `make eval` and `make rehearse-case` only. `make investigate-fault` still takes the six.
   17. The count of how many times the ledger booked an event moved from `klaxon.evaluation` into `klaxon.faults`: fault 1's check and the attacked cases' rehearsal share it.
   18. The mutation list: 59 new mutants, 1,893 in all. Seven older ones changed only to follow the code, its new text or the file it moved to. One of them is renamed: "new comparisons use rubric version 3" became "... version 4". The new mutant that breaks `--evidence-dir` sends the runs to that folder's parent, not to the default folder: a test would otherwise write a run into the runner's copy of `evidence/week9`, and the next mutants would fail on it, not on their own tests.
+- **"Yes, run them"** (Aravind, 2026-12-04 UTC): the rehearsals, with Docker on only for them, once the mutants of the changed files had run.
+- **Defaults of the rehearsals, for his review:**
+  19. Each fault rehearsed once, on a fresh stack (`make reset`, `make up`), seed 7, with no model, as week 9's rehearsals were.
+  20. Fault 1's rehearsal was not run again after the gofmt fix: it started before that commit, and the fix changed only two lines' spacing in the Go receiver. Its record says the code was not clean, and STATUS says why.
+  21. Nothing in the faults changed after the rehearsals. Fault 2's first alert is `BooksBehindProvider`, not `ConsumerLagHigh`: his file names both, and which one fires first is the rules' timing, not the fault's.
