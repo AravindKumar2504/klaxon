@@ -367,3 +367,45 @@ def test_retries_and_dead_letters_start_at_zero_for_each_consumer(telemetry):
         if dict(p.attributes).get("consumer") == "zero-test"
     }
     assert letters == {"bad_event": 0, "refused_values": 0}
+
+
+def test_the_consumer_and_its_dead_letters_log_in_to_kafka_as_the_service(monkeypatch):
+    """serve(), with every outside part made up: the service's own login (kafka_io.login_from_env) goes to its
+    consumer and to its dead-letter publisher alike."""
+    from klaxon.patient.services import consumer as module
+
+    made = {}
+
+    class Made:
+        def __init__(self, name, bootstrap, login):
+            made[name] = (bootstrap, login)
+
+        def subscribe(self, topics, on_assign, on_revoke):
+            pass
+
+        def close(self):
+            pass
+
+    class Run:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def run(self, stop):
+            pass
+
+    monkeypatch.setattr(
+        module, "make_consumer", lambda bootstrap, group, client_id, login: Made("consumer", bootstrap, login)
+    )
+    monkeypatch.setattr(
+        module, "KafkaPublisher", lambda bootstrap, client_id, login: Made("dead_letters", bootstrap, login)
+    )
+    monkeypatch.setattr(module, "EventConsumer", Run)
+    monkeypatch.setattr(module.signal, "signal", lambda *args: None)
+    monkeypatch.setenv("KAFKA_BOOTSTRAP", "kafka:9095")
+    monkeypatch.setenv("KAFKA_SASL_USERNAME", "ledger-consumer")
+    monkeypatch.setenv("KAFKA_SASL_PASSWORD", "not-real")
+    module.serve(lambda event, source: "posted", group=LEDGER_GROUP, verb="book", heartbeat_path="/nonexistent/beat")
+    login = {"sasl.username": "ledger-consumer", "sasl.password": "not-real", "security.protocol": "SASL_PLAINTEXT"}
+    assert sorted(made) == ["consumer", "dead_letters"]
+    for bootstrap, given in made.values():
+        assert bootstrap == "kafka:9095" and given.items() >= login.items()

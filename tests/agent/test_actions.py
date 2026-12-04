@@ -45,7 +45,12 @@ def test_the_services_a_rollback_may_name_are_those_the_deploy_log_knows():
     assert "def _rollback_deploy" not in Path(catalog.__file__).read_text()  # no shared builder: written out, frozen
 
 
-API_GOOD = {"PROVIDER_BREAKER": "on", "CHARGE_AMOUNT_UNIT": "cents", "REFUND_CONNECTION": "returned"}
+API_GOOD = {
+    "PROVIDER_BREAKER": "on",
+    "CHARGE_AMOUNT_UNIT": "cents",
+    "REFUND_CONNECTION": "returned",
+    "API_LOG_LEVEL": "info",
+}
 
 
 @pytest.mark.parametrize(
@@ -55,7 +60,7 @@ API_GOOD = {"PROVIDER_BREAKER": "on", "CHARGE_AMOUNT_UNIT": "cents", "REFUND_CON
             "money-unit",
             "payments-api",
             "redeploy payments-api: PROVIDER_BREAKER on (unchanged), CHARGE_AMOUNT_UNIT dollars -> cents,"
-            " REFUND_CONNECTION returned (unchanged)",
+            " REFUND_CONNECTION returned (unchanged), API_LOG_LEVEL info (unchanged)",
             "CHARGE_AMOUNT_UNIT=dollars",
         ),
         (
@@ -68,7 +73,7 @@ API_GOOD = {"PROVIDER_BREAKER": "on", "CHARGE_AMOUNT_UNIT": "cents", "REFUND_CON
             "pool-exhaustion",
             "payments-api",
             "redeploy payments-api: PROVIDER_BREAKER on (unchanged), CHARGE_AMOUNT_UNIT cents (unchanged),"
-            " REFUND_CONNECTION kept -> returned",
+            " REFUND_CONNECTION kept -> returned, API_LOG_LEVEL info (unchanged)",
             "REFUND_CONNECTION=kept",
         ),
     ],

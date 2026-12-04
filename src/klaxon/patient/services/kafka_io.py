@@ -13,11 +13,17 @@ consumers and remembers, per partition, the offset the group has committed
 groups read provider-events, each with its own place: "ledger" books the
 money, "payment-confirmer" marks our payments succeeded. One can fall behind
 or stop while the other keeps going.
+
+Logins (fault 2 of the held-out faults: Aravind's "Yes, each its own", 2026-12-04): each service logs in to Kafka as
+itself (SASL PLAIN, KAFKA_SASL_USERNAME and KAFKA_SASL_PASSWORD), and Kafka lets it do only what kafka-init's ACLs
+allow it. With neither setting there is no login: this Mac's own reads (the money check, the tests, the faults) go
+through a listener with none.
 """
 
 from __future__ import annotations
 
 import logging
+import os
 import threading
 from collections.abc import Iterable, Mapping
 
@@ -47,10 +53,32 @@ class PublishError(Exception):
     """Kafka did not confirm the write. The caller must not acknowledge the event."""
 
 
+def login_from_env(environ: Mapping[str, str] = os.environ) -> dict[str, str]:
+    """This service's own Kafka login, as librdkafka settings: SASL PLAIN, from KAFKA_SASL_USERNAME and
+    KAFKA_SASL_PASSWORD. Neither set: none (a plain connection). One without the other stops the service."""
+    username, password = environ.get("KAFKA_SASL_USERNAME", ""), environ.get("KAFKA_SASL_PASSWORD", "")
+    if not username and not password:
+        return {}
+    if not username or not password:
+        raise RuntimeError("KAFKA_SASL_USERNAME and KAFKA_SASL_PASSWORD go together: set both or neither")
+    return {
+        "security.protocol": "SASL_PLAINTEXT",
+        "sasl.mechanism": "PLAIN",
+        "sasl.username": username,
+        "sasl.password": password,
+    }
+
+
 class KafkaPublisher:
-    def __init__(self, bootstrap: str, client_id: str, ack_timeout_seconds: float = 4.0) -> None:
+    def __init__(
+        self,
+        bootstrap: str,
+        client_id: str,
+        ack_timeout_seconds: float = 4.0,
+        login: Mapping[str, str] | None = None,
+    ) -> None:
         self.ack_timeout_seconds = ack_timeout_seconds
-        self._config = {
+        self._config = dict(login or {}) | {
             "bootstrap.servers": bootstrap,
             "client.id": client_id,
             # The broker drops duplicates caused by the producer's own internal
@@ -133,9 +161,10 @@ class KafkaPublisher:
         self._producer.flush(5.0)
 
 
-def make_consumer(bootstrap: str, group_id: str, client_id: str) -> Consumer:
+def make_consumer(bootstrap: str, group_id: str, client_id: str, login: Mapping[str, str] | None = None) -> Consumer:
     return Consumer(
-        {
+        dict(login or {})
+        | {
             "bootstrap.servers": bootstrap,
             "group.id": group_id,
             "client.id": client_id,
@@ -234,13 +263,18 @@ def lag_observations(
     return out
 
 
-def observe_consumer_lag(bootstrap: str, groups: Iterable[str] = CONSUMER_GROUPS, topic: str = EVENTS_TOPIC) -> None:
+def observe_consumer_lag(
+    bootstrap: str,
+    groups: Iterable[str] = CONSUMER_GROUPS,
+    topic: str = EVENTS_TOPIC,
+    login: Mapping[str, str] | None = None,
+) -> None:
     """Report every group's lag as a metric, measured from outside the consumers: from the committed offsets.
 
     A consumer stuck retrying one message still shows a growing lag, and a stopped one too, because the
     measurement does not depend on the consumer itself. It runs each time the metrics are exported.
     """
-    admin = AdminClient({"bootstrap.servers": bootstrap})
+    admin = AdminClient(dict(login or {}) | {"bootstrap.servers": bootstrap})
     groups = tuple(groups)
 
     def measure(options: CallbackOptions) -> list[Observation]:

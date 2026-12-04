@@ -52,7 +52,11 @@ spec:
             - { name: OTEL_EXPORTER_OTLP_PROTOCOL, value: http/protobuf }
             - { name: OTEL_METRIC_EXPORT_INTERVAL, value: "10000" }
             - { name: OTEL_SEMCONV_STABILITY_OPT_IN, value: "http,database" }
-            - { name: KAFKA_BOOTSTRAP, value: "kafka:9092" }
+            - { name: KAFKA_BOOTSTRAP, value: "kafka:9095" }
+            # Its own Kafka login, as in compose.yaml: what it may do is in kafka-init's ACLs
+            - { name: KAFKA_SASL_USERNAME, value: webhook-receiver }
+            - name: KAFKA_SASL_PASSWORD
+              valueFrom: { secretKeyRef: { name: patient-dev-secrets, key: KAFKA_WEBHOOK_RECEIVER_PASSWORD } }
             # Its secrets, by version. The provider signs with v1. v1 is the good setting; v2 alone is week 4's
             # known-bad rotation, done on our side only.
             - name: WEBHOOK_SECRET_V1

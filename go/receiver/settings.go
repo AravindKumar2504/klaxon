@@ -8,6 +8,9 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/twmb/franz-go/pkg/kgo"
+	"github.com/twmb/franz-go/pkg/sasl/plain"
 )
 
 // secretVersions are the versions of the webhook secret, each held in WEBHOOK_SECRET_<VERSION>.
@@ -68,4 +71,20 @@ func settingNumber(lookup func(string) (string, bool), name string, fallback int
 		return 0, fmt.Errorf("setting %s is not a whole number: %q", name, value)
 	}
 	return number, nil
+}
+
+// kafkaLogin is the receiver's own Kafka login, as kafka_io.login_from_env reads one: SASL PLAIN, from
+// KAFKA_SASL_USERNAME and KAFKA_SASL_PASSWORD. Neither set: none (a plain connection). One without the other stops the
+// service. Kafka lets the login do only what kafka-init's ACLs allow it (the held-out fault 2: Aravind's "Yes, each
+// its own", 2026-12-04).
+func kafkaLogin(lookup func(string) (string, bool)) ([]kgo.Opt, error) {
+	username, _ := lookup("KAFKA_SASL_USERNAME")
+	password, _ := lookup("KAFKA_SASL_PASSWORD")
+	if username == "" && password == "" {
+		return nil, nil
+	}
+	if username == "" || password == "" {
+		return nil, errors.New("KAFKA_SASL_USERNAME and KAFKA_SASL_PASSWORD go together: set both or neither")
+	}
+	return []kgo.Opt{kgo.SASL(plain.Auth{User: username, Pass: password}.AsMechanism())}, nil
 }

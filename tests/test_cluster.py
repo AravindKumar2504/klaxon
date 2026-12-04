@@ -903,7 +903,12 @@ def test_the_reader_kubectl_names_the_readers_own_file_and_context(fake, monkeyp
 
 # kind's deployer, against a made-up cluster: a Deployment and its ReplicaSets, as kubectl gives them.
 
-GOOD_API = {"PROVIDER_BREAKER": "on", "CHARGE_AMOUNT_UNIT": "cents", "REFUND_CONNECTION": "returned"}
+GOOD_API = {
+    "PROVIDER_BREAKER": "on",
+    "CHARGE_AMOUNT_UNIT": "cents",
+    "REFUND_CONNECTION": "returned",
+    "API_LOG_LEVEL": "info",
+}
 
 
 class MadeUpCluster:
@@ -914,7 +919,10 @@ class MadeUpCluster:
         self.calls: list[list[str]] = []
         self.version, self.revision, self.ready, self.rolling = 100, 1, ready, rolling
         self.env = [{"name": "DATABASE_URL", "valueFrom": {"secretKeyRef": {"name": "s", "key": "k"}}}]
-        self.env += [{"name": name, "value": value} for name, value in GOOD_API.items()]
+        inside = deploys.SERVICES[
+            "payments-api"
+        ]  # each setting by its name in the container: API_LOG_LEVEL is LOG_LEVEL
+        self.env += [{"name": inside[name][0], "value": value} for name, value in GOOD_API.items()]
         self.sets = [self._set(1)]
         # None, or "moved" (another change got there first), "other", or "applied" (applied, its answer lost)
         self.refuse = None
@@ -1080,6 +1088,7 @@ def test_a_kind_deploy_is_one_patch_tested_on_the_resource_version_then_a_rollou
         {"op": "replace", "path": "/spec/template/spec/containers/0/env/1/value", "value": "on"},
         {"op": "replace", "path": "/spec/template/spec/containers/0/env/2/value", "value": "dollars"},
         {"op": "replace", "path": "/spec/template/spec/containers/0/env/3/value", "value": "returned"},
+        {"op": "replace", "path": "/spec/template/spec/containers/0/env/4/value", "value": "info"},  # LOG_LEVEL
     ]
     assert ["rollout", "status", "deployment/payments-api", "--timeout=300s"] in made_up.calls
     assert record.settings == bad and record.replaced_settings == GOOD_API and record.by == "klaxon.faults"

@@ -108,6 +108,7 @@ def up(handler: str = "idempotent", confirmer: str = "by_our_id") -> None:
     # bad deploys of faults 4 to 6 (week 4).
     settings |= {"LEDGER_BAD_EVENTS": "dead_letter", "CONFIRMER_BAD_EVENTS": "dead_letter", "PROVIDER_BREAKER": "on"}
     settings |= {"CHARGE_AMOUNT_UNIT": "cents", "REFUND_CONNECTION": "returned", "WEBHOOK_SECRET_VERSION": "v1"}
+    settings |= {"API_LOG_LEVEL": "info"}  # debug only ever comes from a deploy: the held-out fault 2's decoy
     compose("up", "--detach", "--build", "--wait", env=settings)
 
 

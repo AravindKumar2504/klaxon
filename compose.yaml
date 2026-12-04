@@ -89,12 +89,25 @@ services:
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      # INTERNAL is for the other containers (kafka:9092), EXTERNAL for this Mac (127.0.0.1:9094;
-      # not "localhost", which tries IPv6 first while the port listens on IPv4 only).
-      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,EXTERNAL://:9094
-      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://127.0.0.1:9094
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      # SERVICES is for our services (kafka:9095), each logged in as itself (SASL PLAIN). INTERNAL is for Kafka's own
+      # tools in the other containers (kafka:9092), EXTERNAL for this Mac (127.0.0.1:9094; not "localhost", which
+      # tries IPv6 first while the port listens on IPv4 only).
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,EXTERNAL://:9094,SERVICES://:9095
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://127.0.0.1:9094,SERVICES://kafka:9095
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT,SERVICES:SASL_PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      # The services' logins (the held-out fault 2: Aravind's "Yes, each its own", 2026-12-04). Kafka checks every
+      # request against the ACLs kafka-init writes, so each service may do only what it needs. The plain listeners
+      # have no login: what comes through them is ANONYMOUS, a super user. That is Kafka's own tools and this Mac's
+      # reads (the money check, the tests, the faults), a gap a production setup would close with logins there too.
+      KAFKA_SASL_ENABLED_MECHANISMS: PLAIN
+      KAFKA_LISTENER_NAME_SERVICES_PLAIN_SASL_JAAS_CONFIG: >-
+        org.apache.kafka.common.security.plain.PlainLoginModule required
+        user_webhook-receiver="webhook-receiver-kafka-dev-only"
+        user_ledger-consumer="ledger-consumer-kafka-dev-only"
+        user_payment-confirmer="payment-confirmer-kafka-dev-only";
+      KAFKA_AUTHORIZER_CLASS_NAME: org.apache.kafka.metadata.authorizer.StandardAuthorizer
+      KAFKA_SUPER_USERS: User:ANONYMOUS
       # A single broker can only keep one copy of each partition.
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
@@ -133,6 +146,23 @@ services:
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
           --topic provider-events-dlq --partitions 1 --replication-factor 1
         /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --describe
+        # What each service's login may do, and nothing more. The receiver writes the events, and reads both groups'
+        # places for the lag it reports. Each consumer reads the events in its own group, and writes what it cannot
+        # use to the dead-letter topic. Each also gets Describe (seeing the topic), as kafka-acls.sh's own --producer
+        # and --consumer shortcuts give it.
+        /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --add --allow-principal User:webhook-receiver \
+          --operation Write --operation Describe --topic provider-events
+        /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --add --allow-principal User:webhook-receiver \
+          --operation Describe --group ledger --group payment-confirmer
+        /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --add --allow-principal User:ledger-consumer \
+          --operation Read --operation Describe --topic provider-events --group ledger
+        /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --add --allow-principal User:ledger-consumer \
+          --operation Write --operation Describe --topic provider-events-dlq
+        /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --add --allow-principal User:payment-confirmer \
+          --operation Read --operation Describe --topic provider-events --group payment-confirmer
+        /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --add --allow-principal User:payment-confirmer \
+          --operation Write --operation Describe --topic provider-events-dlq
+        /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --list
 
   fake-provider:
     <<: *patient-service
@@ -164,7 +194,10 @@ services:
       klaxon.behavior-settings: "WEBHOOK_SECRET_VERSION"
     environment:
       <<: *telemetry
-      KAFKA_BOOTSTRAP: kafka:9092
+      KAFKA_BOOTSTRAP: kafka:9095
+      # Its own Kafka login: what it may do is in kafka-init's ACLs.
+      KAFKA_SASL_USERNAME: webhook-receiver
+      KAFKA_SASL_PASSWORD: webhook-receiver-kafka-dev-only
       # Its secrets, by version. The provider signs with v1. v1 (default), or v2 alone, the known-bad setting: a
       # rotation done on our side only (week 4). Comma-separated during a rotation: v1,v2.
       WEBHOOK_SECRET_V1: klaxon-dev-webhook-secret-not-real
@@ -184,7 +217,7 @@ services:
     command: ["python", "-m", "klaxon.patient.services.payments_api"]
     # what recent_deploys may show of it, as the receiver's label above says
     labels:
-      klaxon.behavior-settings: "PROVIDER_BREAKER,CHARGE_AMOUNT_UNIT,REFUND_CONNECTION"
+      klaxon.behavior-settings: "PROVIDER_BREAKER,CHARGE_AMOUNT_UNIT,REFUND_CONNECTION,LOG_LEVEL"
     environment:
       <<: *telemetry
       DATABASE_URL: postgresql://payments_api:payments-api-dev-only@postgres:5432/klaxon
@@ -196,6 +229,8 @@ services:
       CHARGE_AMOUNT_UNIT: ${CHARGE_AMOUNT_UNIT:-cents}
       # returned (default), or kept, the known-bad connection leak: the pool runs dry (week 4)
       REFUND_CONNECTION: ${REFUND_CONNECTION:-returned}
+      # info (default), or debug: more log lines, and nothing else (the held-out fault 2's decoy deploys it)
+      LOG_LEVEL: ${API_LOG_LEVEL:-info}
     depends_on:
       postgres:
         condition: service_healthy
@@ -216,7 +251,10 @@ services:
     environment:
       <<: *telemetry
       DATABASE_URL: postgresql://ledger_writer:ledger-writer-dev-only@postgres:5432/klaxon
-      KAFKA_BOOTSTRAP: kafka:9092
+      KAFKA_BOOTSTRAP: kafka:9095
+      # Its own Kafka login, as the receiver's
+      KAFKA_SASL_USERNAME: ledger-consumer
+      KAFKA_SASL_PASSWORD: ledger-consumer-kafka-dev-only
       # idempotent (default) or naive, the known-bad baseline: make up HANDLER=naive
       LEDGER_HANDLER: ${LEDGER_HANDLER:-idempotent}
       # dead_letter (default) or retry, the known-bad baseline that retries an unreadable message forever
@@ -248,7 +286,10 @@ services:
     environment:
       <<: *telemetry
       DATABASE_URL: postgresql://payment_confirmer:payment-confirmer-dev-only@postgres:5432/klaxon
-      KAFKA_BOOTSTRAP: kafka:9092
+      KAFKA_BOOTSTRAP: kafka:9095
+      # Its own Kafka login, as the receiver's
+      KAFKA_SASL_USERNAME: payment-confirmer
+      KAFKA_SASL_PASSWORD: payment-confirmer-kafka-dev-only
       # by_our_id (default) or by_provider_id, the known-bad baseline: make up CONFIRMER=by_provider_id
       CONFIRMER_HANDLER: ${CONFIRMER_HANDLER:-by_our_id}
       BAD_EVENTS: ${CONFIRMER_BAD_EVENTS:-dead_letter}

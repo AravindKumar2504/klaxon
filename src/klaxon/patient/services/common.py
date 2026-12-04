@@ -79,7 +79,8 @@ def configure_logging(service: str, level: str | None = None) -> None:
     handler.setFormatter(JsonFormatter(service))
     root = logging.getLogger()
     root.handlers[:] = [handler]
-    root.setLevel(level or os.environ.get("LOG_LEVEL", "INFO"))
+    # A level's name in any case: LOG_LEVEL=debug is DEBUG (the decoy of the held-out fault 2 sets it so).
+    root.setLevel((level or os.environ.get("LOG_LEVEL", "INFO")).upper())
     # httpx logs every request at INFO with its full URL, and psycopg's pool every connection it hands out;
     # our own lines already say what happened.
     logging.getLogger("httpx").setLevel(logging.WARNING)
