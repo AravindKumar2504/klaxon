@@ -50,9 +50,9 @@ func newKafkaPublisher(bootstrap, clientID string, l *logs, login ...kgo.Opt) (*
 		// franz-go's always is with acks=all: the broker drops duplicates caused by the producer's own retries.
 		kgo.RequiredAcks(kgo.AllISRAcks()),
 		kgo.ProducerLinger(0), // send at once: someone is waiting for the answer
-		kgo.ProduceRequestTimeout(2*time.Second),
+		kgo.ProduceRequestTimeout(2 * time.Second),
 		// Give up within 3 s, so the receiver can answer 503 before the provider's own 5 s timeout.
-		kgo.RecordDeliveryTimeout(3*time.Second),
+		kgo.RecordDeliveryTimeout(3 * time.Second),
 		kgo.RecordPartitioner(librdkafkaPartitioner()),
 		kgo.WithLogger(kafkaLogger{l}),
 	}, login...)...)

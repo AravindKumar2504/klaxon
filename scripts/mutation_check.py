@@ -4318,7 +4318,7 @@ MUTANTS = [
      "\treturn int(crc32.ChecksumIEEE(key) % uint32(partitions))",
      "\treturn int(crc32.Checksum(key, crc32.MakeTable(crc32.Castagnoli)) % uint32(partitions))", False),
     ("Go: the producer never gives up on a record", G + "kafka.go",
-     "\t\tkgo.RecordDeliveryTimeout(3*time.Second),", "\t\tkgo.RecordDeliveryTimeout(0),", False),
+     "\t\tkgo.RecordDeliveryTimeout(3 * time.Second),", "\t\tkgo.RecordDeliveryTimeout(0),", False),
     ("Go: the publisher reports Kafka's error as success", G + "kafka.go",
      "\t\tif err != nil {\n\t\t\treturn 0, 0, publishError(err.Error())\n\t\t}",
      "\t\tif err != nil && false {\n\t\t\treturn 0, 0, publishError(err.Error())\n\t\t}", False),
