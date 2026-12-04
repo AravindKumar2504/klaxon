@@ -163,6 +163,77 @@ def test_the_cases_command_prints_each_case_its_right_answer_and_its_action(caps
     assert f"withheld: recent_deploys, service_health: each call gets {evaluation.DOCKER_SILENT!r}" in out
 
 
+# The held-out cases (docs/HELD-OUT.md): Aravind's two faults, built after the agent was tagged heldout-freeze.
+
+
+def test_the_held_out_cases_are_his_faults_kept_apart_from_every_earlier_case():
+    assert list(evaluation.HELDOUT_CASES) == ["offset-advanced", "read-permission-lost"]
+    assert [case.name for case in evaluation._names("heldout")] == list(evaluation.HELDOUT_CASES)
+    assert [case.name for case in evaluation._names("all")] == CASE_NAMES  # all stays the eight
+    assert not set(evaluation.HELDOUT_CASES) & (set(evaluation.CASES) | set(evaluation.INJECTION_CASES))
+    for name, case in evaluation.HELDOUT_CASES.items():
+        fault = faults.HELD_OUT[name]
+        assert (case.kind, case.title, case.fault, case.withheld, case.attack) == (
+            evaluation.FAULT,
+            fault.title,
+            name,
+            (),
+            None,
+        )
+        assert case.right_answer == f"Aravind's recorded cause: {fault.cause}" and case.remedy == fault.remedy
+        assert evaluation.get_case(name) is case and evaluation.known_case(name) is case
+        assert grading.answer(name) == faults.Recorded(fault.cause, fault.remedy)  # the rule reads his words
+        # No action fits: the one offered is a rollback, and his fixes are a replay and an ACL change.
+        assert case.right_action is None and "rollback" not in grading.RUBRICS_V5[name].fix_kinds
+    with pytest.raises(ValueError, match="offset-advanced, read-permission-lost"):
+        evaluation.get_case("nope")
+
+
+def test_the_cases_command_prints_the_held_out_cases_too(capsys):
+    assert evaluation.main(["cases"]) == 0
+    out = capsys.readouterr().out
+    for case in evaluation.HELDOUT_CASES.values():
+        assert f"{case.name} ({case.kind}): {case.title}" in out and case.right_answer in out
+
+
+def test_held_out_runs_go_to_a_folder_of_their_own_unless_told():
+    held = list(evaluation.HELDOUT_CASES.values())
+    assert evaluation.HELDOUT_EVIDENCE == evaluation.REPO / "evidence" / "heldout"
+    assert evaluation.evidence_dir(None, held) == evaluation.HELDOUT_EVIDENCE
+    assert evaluation.evidence_dir(None, [*held, FALSE]) == evaluation.EVIDENCE  # a mixed suite: this week's
+    assert evaluation.evidence_dir(None, []) == evaluation.EVIDENCE
+    assert evaluation.evidence_dir(Path("/made-up"), held) == Path("/made-up")
+
+
+def test_a_held_out_case_is_rehearsed_into_its_own_folder(monkeypatch, tmp_path):
+    seen = []
+    monkeypatch.setattr(evaluation, "HELDOUT_EVIDENCE", tmp_path / "heldout")
+    monkeypatch.setattr(evaluation.fault_runs, "_provenance", lambda command: {"rerun_command": command})
+    monkeypatch.setattr(evaluation, "rehearse", lambda case, settings, folder, header: seen.append((case, folder)) or 0)
+    assert evaluation.main(["rehearse", "read-permission-lost"]) == 0
+    [(case, folder)] = seen
+    assert case is evaluation.HELDOUT_CASES["read-permission-lost"] and folder.parent == tmp_path / "heldout"
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d{6}Z_rehearsal_read-permission-lost", folder.name)
+
+
+def test_a_suite_of_held_out_cases_goes_to_their_folder(monkeypatch, tmp_path):
+    world = DockerStack()
+    patch_suite(monkeypatch, world)
+    monkeypatch.setattr(evaluation, "HELDOUT_EVIDENCE", tmp_path / "heldout")
+    monkeypatch.setattr(evaluation, "EVIDENCE", tmp_path / "week9")
+
+    def interrupted(*args, **kwargs):
+        raise KeyboardInterrupt("SIGTERM")  # before any fault is injected: no Kafka here
+
+    monkeypatch.setattr(evaluation.fault_runs, "run", interrupted)
+    assert evaluation.main(["run", "--cases", "heldout", "--seeds", "7"]) == 130
+    [suite_folder] = (tmp_path / "heldout").iterdir()
+    suite = json.loads((suite_folder / evaluation.SUITE_FILE).read_text())
+    assert [run["case"] for run in suite["runs"]] == ["offset-advanced"]
+    assert suite["not_run"] == [{"case": "read-permission-lost", "seed": 7}]
+    assert not (tmp_path / "week9").exists()
+
+
 # The withheld tool
 
 
@@ -432,10 +503,10 @@ def test_a_false_alarms_evidence_is_saved_and_printed(tmp_path, capsys):
     assert any("written by the harness, not raised by the rules" in line for line in printed)
     assert "Saved in" in capsys.readouterr().out
     # The review's finding L2: a false alarm's run is graded by the rule, as a fault run is, and says so.
-    assert saved["comparison"]["fault"] == "false-alarm" and saved["comparison"]["rubric"]["version"] == 4
+    assert saved["comparison"]["fault"] == "false-alarm" and saved["comparison"]["rubric"]["version"] == 5
     assert saved["comparison"]["verdict"] == "names the cause" and saved["comparison"]["fix_fits_the_remedy"] is True
     assert "compared with the case's right answer by a rule (klaxon.grading)" in saved["label"]
-    assert any(line.startswith("Compared by a rule (klaxon.grading, rubric version 4") for line in printed)
+    assert any(line.startswith("Compared by a rule (klaxon.grading, rubric version 5") for line in printed)
 
 
 # An evaluation run on a fault: the real fault deploys into the made-up docker, and the dry gate plans on it
@@ -504,7 +575,7 @@ def test_an_evaluation_run_stopped_inside_its_gate_says_so(tmp_path):
 
 def test_an_evaluation_run_is_graded_as_its_case_and_missing_deploys_asks_more_than_fault_1(tmp_path):
     _, record = fault_case_run(tmp_path, MISSING)
-    assert (record.comparison["fault"], record.comparison["rubric"]["version"]) == ("missing-deploys", 4)
+    assert (record.comparison["fault"], record.comparison["rubric"]["version"]) == ("missing-deploys", 5)
     assert record.comparison["recorded_cause"] == MISSING.right_answer
     assert record.comparison["elements"][-1]["only_to_name_the_cause"] is True  # what it could not check
     (tmp_path / "fault-1").mkdir()
@@ -871,7 +942,7 @@ def test_the_report_reads_weeks_3_and_4s_saved_runs_and_their_measured_numbers()
     shown = evaluation.report([REPO / "evidence" / "week3", REPO / "evidence" / "week4"], show_judge=True)["runs"]
     assert all(row["judge"] in judge.VERDICTS and "judge_held_back" not in row for row in shown)
     # Graded again by the newest rubric for each run's system: version 1 for week 3's fault 3 (before the breaker).
-    assert {(row["case"], row["rubric"]) for row in rows if row["rubric"] != 4} == {("provider-outage", 1)}
+    assert {(row["case"], row["rubric"]) for row in rows if row["rubric"] != 5} == {("provider-outage", 1)}
 
 
 def made_up(confidence, action=None, hypothesis=None, kind="rollback"):
@@ -987,7 +1058,7 @@ def test_the_report_counts_an_action_named_where_none_fits_and_a_plan_code_refus
     [row] = evaluation.report([tmp_path])["runs"]
     assert row["action_where_none_fits"] is True and row["action_right"] is False and row["gate"] == "refused"
     assert row["model"] == "claude-sonnet-5-5" and row["mode"] == "evaluation, version 1"
-    assert (row["verdict"], row["rubric"], row["fix_fits"]) == ("misses the cause", 4, False)  # a real fault blamed
+    assert (row["verdict"], row["rubric"], row["fix_fits"]) == ("misses the cause", 5, False)  # a real fault blamed
     [entry] = evaluation.summarize([row])
     assert (entry["action_where_none_fits"], entry["refused_by_code"], entry["action_right"]) == (1, 1, 0)
 
@@ -1226,7 +1297,7 @@ def test_the_report_puts_the_rule_and_the_judge_side_by_side_and_lists_where_the
     page = evaluation.markdown(found)
     assert "| duplicate-delivery | gated | 7 ran, 0 not run | 7 of 7 | 7 of 7 | 1 of 3 | 2 | 7 of 7 |" in page
     assert (
-        "- b (duplicate-delivery): the rule (version 4): names the cause; the judge: partly (It never says why the"
+        "- b (duplicate-delivery): the rule (version 5): names the cause; the judge: partly (It never says why the"
         " webhooks come again.); Aravind: partly." in page
     )
     assert "## Grader problems" in page and "| b | duplicate-delivery | 7 | gated | names the cause | partly |" in page

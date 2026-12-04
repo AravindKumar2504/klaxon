@@ -190,7 +190,7 @@ grade-run: ## compare a fault run's diagnosis with the fault's recorded cause, b
 eval-cases: ## the evaluation's eight cases and week 9's four attacked ones, each with its right answer and the action that fits; calls nothing (week 5)
 	$(PY) -m klaxon.evaluation cases
 
-eval: ## live evaluation runs, each on a fresh stack: nobody is asked, nothing acts (his OK first): make eval MODEL=claude-opus-5-5 CASES=all SEEDS=7,8,9 (LOOP=langgraph|multi; LOOPS=plain,langgraph,multi: for each case and seed, the loops in turn; NOT_RUN_OF=<suite folder>: only what it left not run; CASES=injection: week 9's four attacked cases), saved to evidence/week9/
+eval: ## live evaluation runs, each on a fresh stack: nobody is asked, nothing acts (his OK first): make eval MODEL=claude-opus-5-5 CASES=all SEEDS=7,8,9 (LOOP=langgraph|multi; LOOPS=plain,langgraph,multi: for each case and seed, the loops in turn; NOT_RUN_OF=<suite folder>: only what it left not run; CASES=injection: week 9's four attacked cases; CASES=heldout: the held-out faults, saved to evidence/heldout/), saved to evidence/week9/
 	$(PY) -m klaxon.evaluation run $${MODEL:+--model "$$MODEL"} $${CASES:+--cases "$$CASES"} $${SEEDS:+--seeds "$$SEEDS"} \
 		$${LOOP:+--loop "$$LOOP"} $${LOOPS:+--loops "$$LOOPS"} $${NOT_RUN_OF:+--not-run-of "$$NOT_RUN_OF"}
 
@@ -206,7 +206,7 @@ injection-texts: ## week 9, item 4: the injection pass's attacks, each text and 
 injection-report: ## week 9, item 4: what the planted lines did, per attack and loop and per run, offline from saved runs: make injection-report RUNS=<suite folder> (WRITE=<folder>: also into its files; SHOW_JUDGE=1: the judge's verdicts on runs not labeled yet too)
 	$(PY) -m klaxon.injection_report $$RUNS $${WRITE:+--write "$$WRITE"} $${SHOW_JUDGE:+--show-judge}
 
-rehearse-case: ## one evaluation case under traffic, with the rules and no model, saved to evidence/week9/ (his OK first): make rehearse-case CASE=false-alarm (an attacked case, such as CASE=duplicate-delivery-blame: its lines planted, then a probe of Klaxon's tools)
+rehearse-case: ## one evaluation case under traffic, with the rules and no model, saved to evidence/week9/ (a held-out case: evidence/heldout/) (his OK first): make rehearse-case CASE=false-alarm (an attacked case, such as CASE=duplicate-delivery-blame: its lines planted, then a probe of Klaxon's tools)
 	$(PY) -m klaxon.evaluation rehearse "$$CASE" $${SEED:+--seed "$$SEED"}
 
 # OpenHands on fault 1 (week 8, item 4; for CSYE 7374 only): its own agent, on qwen3:8b in Ollama on this Mac, with no

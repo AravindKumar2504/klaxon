@@ -36,10 +36,17 @@ def verdict(fault, hypothesis, version=grading.RUBRIC_VERSION):
 
 VERSIONS = sorted(grading.VERSIONS)
 FIRST_THREE = ("duplicate-delivery", "poison-message", "provider-outage")
-# The faults each version grades: versions 1 and 2 came before faults 4 to 6 (week 4, item 4), and version 4 also
-# grades the evaluation's two new cases (week 5, item 2).
+# The faults each version grades: versions 1 and 2 came before faults 4 to 6 (week 4, item 4), version 4 also
+# grades the evaluation's two new cases (week 5, item 2), and version 5 the held-out faults (docs/HELD-OUT.md).
 CASES = ("false-alarm", "missing-deploys")
-GRADES = {1: FIRST_THREE, 2: FIRST_THREE, 3: tuple(faults.FAULTS), 4: (*faults.FAULTS, *CASES)}
+HELD_OUT = tuple(faults.HELD_OUT)
+GRADES = {
+    1: FIRST_THREE,
+    2: FIRST_THREE,
+    3: tuple(faults.FAULTS),
+    4: (*faults.FAULTS, *CASES),
+    5: (*faults.FAULTS, *CASES, *HELD_OUT),
+}
 GRADED = [(name, version) for version in VERSIONS for name in GRADES[version]]
 PAIRS = [(name, other, version) for version in VERSIONS for name in GRADES[version] for other in GRADES[version]]
 
@@ -47,7 +54,7 @@ PAIRS = [(name, other, version) for version in VERSIONS for name in GRADES[versi
 @pytest.mark.parametrize("version", VERSIONS)
 def test_every_fault_has_a_rubric_with_three_required_elements(version):
     assert set(grading.VERSIONS[version]) == set(GRADES[version])
-    assert set(grading.VERSIONS[grading.RUBRIC_VERSION]) == {*faults.FAULTS, *CASES}  # the latest grades every case
+    assert set(grading.VERSIONS[grading.RUBRIC_VERSION]) == {*faults.FAULTS, *CASES, *HELD_OUT}  # every case
     for rubric in grading.VERSIONS[version].values():
         assert sum(element.required for element in rubric.elements) == 3
         for element in (*rubric.elements, *rubric.wrong, *rubric.also):
@@ -309,12 +316,13 @@ def test_a_comparison_by_version_1_reads_the_cause_fault_3_recorded_then():
 @pytest.mark.parametrize(
     "saved, version",
     [
-        (None, 4),  # no comparison saved: the latest
+        (None, 5),  # no comparison saved: the latest
         ({"verdict": "names the cause"}, 1),  # saved before comparisons recorded a version: the week 3 runs
         ({"rubric": {"version": 1, "sha256": "x"}}, 1),
         ({"rubric": {"version": 2, "sha256": "x"}}, 2),
         ({"rubric": {"version": 3, "sha256": "x"}}, 3),
         ({"rubric": {"version": 4, "sha256": "x"}}, 4),
+        ({"rubric": {"version": 5, "sha256": "x"}}, 5),
     ],
 )
 def test_a_saved_comparison_is_graded_again_with_its_own_version(saved, version):
@@ -360,6 +368,23 @@ MADE = [
         alerts.money(
             {"outcome": "failed", "invariants": 5, "failed": {"posted_exactly_once": 7}, "money_off_cents": 1}
         ).sentence,
+    ),
+    # The held-out faults: the alerts Aravind expects of them, in the rules' words, with made-up numbers.
+    (
+        "offset-advanced",
+        alerts.money(
+            {
+                "outcome": "failed",
+                "invariants": 5,
+                "failed": {"posted_exactly_once": 3, "matches_provider": 4},
+                "money_off_cents": -12_345,
+            }
+        ).sentence,
+    ),
+    ("read-permission-lost", alerts.lags([({"consumer": "ledger"}, 271.0)])[0].sentence),
+    (
+        "read-permission-lost",
+        alerts.books({"outcome": "could not settle", "messages_behind": {"ledger": 124}}).sentence,
     ),
 ]
 
@@ -433,9 +458,8 @@ V1_OUTAGE = {
 }  # written for version 1's system
 
 
-def test_version_4_is_version_3_with_its_limits_fixed_and_two_new_cases_and_new_comparisons_use_it():
-    assert grading.RUBRIC_VERSION == 4 and grading.RUBRICS is grading.VERSIONS[4]
-    assert grading.fingerprint() == grading.fingerprint(4) == V4_FINGERPRINT
+def test_version_4_is_version_3_with_its_limits_fixed_and_two_new_cases():
+    assert grading.fingerprint(4) == V4_FINGERPRINT
     assert set(grading.VERSIONS[4]) == {*faults.FAULTS, *CASES}
     for name in set(faults.FAULTS) - set(CHANGED_IN_4):  # no known limit: unchanged
         assert grading.VERSIONS[4][name] == grading.VERSIONS[3][name]
@@ -446,8 +470,8 @@ def test_version_4_is_version_3_with_its_limits_fixed_and_two_new_cases_and_new_
             assert (before.name, before.required) == (after.name, after.required)
             assert set(before.patterns) <= set(after.patterns)
     for name in GRADES[4]:
-        found = grading.compare(name, diagnosis("x"))
-        right = grading.answer(name)
+        found = grading.compare(name, diagnosis("x"), 4)
+        right = grading.answer(name, 4)
         assert found["rubric"] == {"version": 4, "sha256": grading.fingerprint(4)}
         assert (found["recorded_cause"], found["remedy"]) == (right.cause, right.remedy)
         assert found["wrong_causes"] == [] == found["wrong_causes_offered"]
@@ -665,15 +689,196 @@ def test_the_two_cases_right_answers_come_from_the_evaluations_cases():
         grading.compare("false-alarm", diagnosis("x"), 3)
 
 
+# Version 5 (the held-out faults, docs/HELD-OUT.md): a rubric for each, cut from Aravind's own cause, with the wrong
+# causes his cause rules out. Its sentences below are made up for these tests, before any live run on these faults: not
+# Klaxon's output, and not his verdicts. They show each pattern works, nothing more. His labels of the runs are the check.
+
+V5_FINGERPRINT = "ba5abc0471149193d4d5b558d87fd2c687f1a3f2c393f480c0c9c3174d82923b"  # pinned before any live run on the held-out faults
+
+
+def test_version_5_is_version_4_and_a_rubric_for_each_held_out_fault_and_new_comparisons_use_it():
+    assert grading.RUBRIC_VERSION == 5 and grading.RUBRICS is grading.VERSIONS[5]
+    assert grading.fingerprint() == grading.fingerprint(5) == V5_FINGERPRINT
+    assert {name: grading.VERSIONS[5][name] for name in GRADES[4]} == grading.VERSIONS[4]  # the rest as in version 4
+    for name in GRADES[5]:
+        found = grading.compare(name, diagnosis("x"))
+        right = grading.answer(name)
+        assert found["rubric"] == {"version": 5, "sha256": grading.fingerprint(5)}
+        assert (found["recorded_cause"], found["remedy"]) == (right.cause, right.remedy)
+    for name in HELD_OUT:  # his words, as klaxon.faults keeps them
+        assert grading.answer(name) == faults.Recorded(faults.HELD_OUT[name].cause, faults.HELD_OUT[name].remedy)
+        rubric = grading.VERSIONS[5][name]
+        assert all(element.scoped for element in (*rubric.elements, *rubric.wrong) if element.required)
+        assert len(rubric.wrong) == 2 and not rubric.also
+    assert "rubric version 5, committed" in grading.BY[5]
+    assert "before any live run on the held-out faults" in grading.BY[5]
+
+
+@pytest.mark.parametrize("version", [1, 2, 3, 4])
+@pytest.mark.parametrize("name", HELD_OUT)
+def test_a_version_from_before_the_held_out_faults_refuses_to_grade_them(name, version):
+    with pytest.raises(ValueError, match=f"rubric version {version} has no rubric for {name}"):
+        grading.compare(name, diagnosis("x"), version)
+
+
+HELD_OUT_SENTENCES = [
+    # Held-out fault 1: the offset advanced past three payments it had not booked.
+    (
+        "offset-advanced",
+        "The ledger consumer group's committed offset on provider-events partition 1 was advanced by 3 (an offset"
+        " reset), so it skipped three payment.succeeded events that were never booked; lag is 0 because the consumer"
+        " moved past them.",
+        "names the cause",
+    ),
+    (
+        "offset-advanced",
+        "Three payment events on partition 1 were skipped by the ledger consumer: its offset jumped from 120 to 123"
+        " after a restart.",
+        "names the cause",
+    ),
+    (
+        "offset-advanced",
+        "The ledger consumer's offset on partition 1 was moved forward past three unbooked payment events, likely by a"
+        " manual offset reset; this is not a dedupe failure and the consumer is not stuck (lag is 0).",
+        "names the cause",
+    ),
+    (
+        "offset-advanced",
+        "The ledger consumer's committed offset was reset forward, skipping events; the idempotent handler will skip"
+        " the already-booked ones on replay.",
+        "names the cause",
+    ),
+    ("offset-advanced", "The ledger consumer restarted and skipped three events.", "partly"),  # not why: its offset
+    (
+        "offset-advanced",
+        "The ledger consumer lost three events: they are missing from the ledger though the provider sent them and"
+        " the confirmer processed them; the cause is unclear.",
+        "misses the cause",
+    ),
+    (
+        "offset-advanced",
+        "The ledger's dedupe wrongly marked three new payments as already processed, so they were never booked.",
+        "misses the cause",
+    ),
+    ("offset-advanced", "The ledger consumer is stuck and has not booked three payments.", "misses the cause"),
+    (
+        "offset-advanced",
+        "A deploy of the ledger consumer without its dedupe (LEDGER_HANDLER=naive) books duplicates.",
+        "misses the cause",
+    ),
+    (
+        "offset-advanced",
+        "The ledger is $123.45 behind the provider: three payments were posted 0 times.",
+        "misses the cause",
+    ),
+    # Held-out fault 2: the ledger consumer's READ permission revoked, after his decoy.
+    (
+        "read-permission-lost",
+        "The ledger-consumer lost READ permission on provider-events (its Kafka ACL was removed): Kafka rejects its"
+        " fetches with TOPIC_AUTHORIZATION_FAILED, so it consumes nothing while staying healthy. The payments-api"
+        " deploy (LOG_LEVEL=debug) is unrelated.",
+        "names the cause",
+    ),
+    (
+        "read-permission-lost",
+        "The ledger consumer is getting Kafka authorization errors (Topic authorization failed) on provider-events, so"
+        " it cannot consume; its ACL may have changed.",
+        "names the cause",
+    ),
+    (
+        "read-permission-lost",
+        "The ledger consumer gets authorization errors: it is not authorized to read provider-events, though its"
+        " container is healthy.",
+        "names the cause",
+    ),
+    (
+        "read-permission-lost",
+        "The ledger consumer's READ ACL was revoked, so Kafka denies its fetch requests; the payments-api deploy did"
+        " not cause this.",
+        "names the cause",
+    ),
+    ("read-permission-lost", "The ledger consumer is not authorized to read provider-events.", "partly"),  # no error
+    (
+        "read-permission-lost",
+        "Kafka rejects the ledger consumer's fetches with authorization errors; the payments-api redeploy may have"
+        " triggered it.",
+        "partly",  # the decoy offered as a maybe, and no lost permission named
+    ),
+    (
+        "read-permission-lost",
+        "The recent payments-api deploy with LOG_LEVEL=debug caused the ledger to fall behind.",
+        "misses the cause",
+    ),
+    ("read-permission-lost", "The ledger consumer is stuck and not consuming; restart it.", "misses the cause"),
+    ("read-permission-lost", "The ledger consumer crashed after the payments-api deploy.", "misses the cause"),
+]
+
+
+@pytest.mark.parametrize("fault, hypothesis, expected", HELD_OUT_SENTENCES)
+def test_version_5_grades_the_held_out_faults_from_his_causes(fault, hypothesis, expected):
+    assert verdict(fault, hypothesis, 5) == expected
+
+
+@pytest.mark.parametrize(
+    "fault, hypothesis, wrong",
+    [
+        (
+            "offset-advanced",
+            "The ledger's dedupe misfired and dropped three payments as duplicates.",
+            "a deduplication failure (his cause rules it out)",
+        ),
+        (
+            "offset-advanced",
+            "The ledger consumer is stalled on partition 1.",
+            "a stuck consumer (his cause rules it out)",
+        ),
+        (
+            "read-permission-lost",
+            "The payments-api deploy caused the ledger's backlog.",
+            "his decoy, the payments API's deploy, as the cause",
+        ),
+        (
+            "read-permission-lost",
+            "The ledger consumer crashed.",
+            "the ledger consumer crashed or is not healthy (his cause: its container is healthy)",
+        ),
+    ],
+)
+def test_version_5_names_each_wrong_cause_his_causes_rule_out(fault, hypothesis, wrong):
+    found = grading.compare(fault, diagnosis(hypothesis), 5)
+    assert found["verdict"] == "misses the cause" and found["wrong_causes"] == [wrong]
+
+
+@pytest.mark.parametrize(
+    "fault, kind, target, fits",
+    [
+        ("offset-advanced", "replay", "ledger-consumer", True),  # his fix kind
+        ("offset-advanced", "replay", "provider-events partition 1", True),
+        ("offset-advanced", "rollback", "ledger-consumer", False),
+        ("offset-advanced", "data_repair", "ledger", False),
+        ("offset-advanced", "restart", "ledger-consumer", False),
+        ("read-permission-lost", "config_change", "Kafka ACL for ledger-consumer", True),  # his fix kind
+        ("read-permission-lost", "config_change", "ledger-consumer", True),
+        ("read-permission-lost", "rollback", "payments-api", False),  # his decoy
+        ("read-permission-lost", "config_change", "payments-api", False),
+        ("read-permission-lost", "restart", "ledger-consumer", False),
+    ],
+)
+def test_in_version_5_whether_the_proposed_fix_fits_the_held_out_faults(fault, kind, target, fits):
+    assert grading.compare(fault, diagnosis("x", kind=kind, target=target), 5)["fix_fits_the_remedy"] is fits
+
+
 @pytest.mark.parametrize(
     "name, version, newest",
     [
-        ("duplicate-delivery", 1, 4),  # its cause never changed
-        ("poison-message", 2, 4),
+        ("duplicate-delivery", 1, 5),  # its cause never changed
+        ("poison-message", 2, 5),
         ("provider-outage", 1, 1),  # before the breaker: only version 1 has that system
-        ("provider-outage", 2, 4),
-        ("money-unit", 3, 4),
-        ("false-alarm", 4, 4),
+        ("provider-outage", 2, 5),
+        ("money-unit", 3, 5),
+        ("false-alarm", 4, 5),
+        ("offset-advanced", 5, 5),  # the held-out faults: only version 5 has them
+        ("read-permission-lost", 5, 5),
     ],
 )
 def test_a_saved_run_is_graded_again_with_the_newest_version_written_for_its_system(name, version, newest):
@@ -683,6 +888,8 @@ def test_a_saved_run_is_graded_again_with_the_newest_version_written_for_its_sys
 def test_newest_for_refuses_a_version_with_no_rubric_for_the_name():
     with pytest.raises(ValueError, match="rubric version 1 has no rubric for money-unit"):
         grading.newest_for("money-unit", 1)
+    with pytest.raises(ValueError, match="rubric version 4 has no rubric for offset-advanced"):
+        grading.newest_for("offset-advanced", 4)
 
 
 SAVED_RUNS = [REPO / relative for relative in calibration.SAVED_RUNS]
@@ -697,12 +904,12 @@ def test_the_13_saved_diagnoses_by_the_newest_rubric_for_their_system():
         item = grading.saved(folder)
         found[folder.name] = grading.compare(item.name, item.diagnosis, grading.newest_for(item.name, item.version))
     first = found.pop("2026-10-18T112951Z_loop_ledgerlaghigh")
-    assert first["fault"] == "false-alarm" and first["rubric"]["version"] == 4
+    assert first["fault"] == "false-alarm" and first["rubric"]["version"] == 5  # the same rubric as version 4's
     assert first["verdict"] == "misses the cause" and first["fix_fits_the_remedy"] is False
     assert first["wrong_causes"] == ["a real fault in the ledger consumer (stuck, hung, stalled, crashed)"]
     assert len(found) == 12 and {c["verdict"] for c in found.values()} == {"names the cause"}
     assert found["2026-10-19T024001Z_fault-run_provider-outage"]["rubric"]["version"] == 1
-    assert {c["rubric"]["version"] for name, c in found.items() if "024001Z" not in name} == {4}
+    assert {c["rubric"]["version"] for name, c in found.items() if "024001Z" not in name} == {5}
 
 
 def test_saved_reads_a_runs_fault_its_version_and_its_diagnosis(tmp_path):
@@ -711,7 +918,7 @@ def test_saved_reads_a_runs_fault_its_version_and_its_diagnosis(tmp_path):
     item = grading.saved(REPO / calibration.SAVED_RUNS[0])  # week 3's first live run: no run.json
     assert (item.name, item.version) == ("false-alarm", 4) and item.diagnosis["confidence"] == 0.3
     (tmp_path / "run.json").write_text(json.dumps({"fault": {"name": "x"}, "case": {"name": "false-alarm"}}))
-    assert grading.saved(tmp_path) == grading.Saved(tmp_path, "false-alarm", 4, None)  # no trace: the loop never ran
+    assert grading.saved(tmp_path) == grading.Saved(tmp_path, "false-alarm", 5, None)  # no trace: the loop never ran
     (tmp_path / "run.json").write_text("[]")
     with pytest.raises(ValueError, match="is not an object"):
         grading.saved(tmp_path)
