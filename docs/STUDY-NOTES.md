@@ -1621,4 +1621,10 @@ Each of CI's 10 mutation parts runs about 180 mutants, one at a time, each again
 - *Fault 2.* Your decoy deployed, and 5 s later the ledger lost its permission to read. The backlog grew: 48, then 145 messages. The books alert fired first, about 53 s in, because the money check could not settle twice in a row. The lag alert needs two checks above 50, and the first was 48. The decoy caused no errors.
 - *Be ready to explain:* the ledger consumer never crashed. It logged four Kafka warnings the moment its permission went, then nothing more. So Klaxon has to find those four lines among many. That is part of what the live runs test.
 
-**Next.** The six live runs on your seat (your OK first), then your labels.
+**The six live runs** (your call: "Yes, run them"). Klaxon, frozen, on your seat: Opus 5.5, the plain loop, seeds 7, 8 and 9 for each fault.
+- *What happened.* Every fault fired its alert. One run of six named the cause: fault 2, seed 7. It found Kafka refusing the ledger consumer and proposed restoring its permissions. The other five ended with no diagnosis.
+- *Why "no diagnosis".* The loop accepts a hypothesis of at most 1,000 characters. In each of the five, the model's last reply was a diagnosis that was too long, so the loop refused it. Four runs had no steps left to try again. The fifth stopped after three refused replies in a row. The earlier faults hit the same limit often, but the model had steps to spare. Here it spent its steps investigating first.
+- *Be ready to explain:* "Why not raise the limit?" Changing the agent after seeing held-out results would make them no longer held out. A change would have to come after, labeled as such, and be tested on every fault, old and new. That call is yours.
+- *The deploy log bug.* The runs' records could not say who removed each fault's cause: the deploy log on this Mac had older lines without the new log-level setting, so its reader refused the whole log. Klaxon's own tools never read that log in these runs. Fixed: an older line reads as info, what it ran.
+
+**Next.** Your call on the refused replies, and your label on the one diagnosis.
