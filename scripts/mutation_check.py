@@ -5243,6 +5243,19 @@ MUTANTS = [
     ('a comparison turns the held-out faults away', 'src/klaxon/grading.py',
      '    if fault_name not in faults.FAULTS and fault_name not in faults.HELD_OUT and fault_name not in RUBRICS_V4:',
      '    if fault_name not in faults.FAULTS and fault_name not in RUBRICS_V4:', False),
+    # The deploy log's older lines (2026-12-04): the payments API's log level became a setting after they were
+    # written, and they ran at info. Found by the held-out faults' live runs, whose harness could not read the log.
+    ('an old payments-api line makes the deploy log untrusted', 'src/klaxon/patient/deploys.py',
+     'ADDED_LATER: dict[str, dict[str, str]] = {"payments-api": {"API_LOG_LEVEL": "info"}}',
+     'ADDED_LATER: dict[str, dict[str, str]] = {}', False),
+    ('an old payments-api line reads as debug', 'src/klaxon/patient/deploys.py',
+     '{"payments-api": {"API_LOG_LEVEL": "info"}}', '{"payments-api": {"API_LOG_LEVEL": "debug"}}', False),
+    ('a setting that came later overrides what a line names', 'src/klaxon/patient/deploys.py',
+     'ADDED_LATER.get(service, {}).items() if key not in value[name]}',
+     'ADDED_LATER.get(service, {}).items()}', False),
+    ('every service gets the payments API\'s later setting', 'src/klaxon/patient/deploys.py',
+     'for key, then in ADDED_LATER.get(service, {}).items()',
+     'for key, then in ADDED_LATER["payments-api"].items()', False),
 ]
 
 

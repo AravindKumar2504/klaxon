@@ -58,6 +58,10 @@ SERVICES: dict[str, dict[str, tuple[str, tuple[str, ...]]]] = {
     # The version of the webhook secret it accepts, never the secret: the provider signs with v1 (fault 5).
     "webhook-receiver": {"WEBHOOK_SECRET_VERSION": ("WEBHOOK_SECRET_VERSION", ("v1", "v2"))},
 }
+# Settings a service got after its first deploys were logged, with the value each older line ran: such a line never
+# names them. The payments API's log level became a setting for the held-out fault 2's decoy (2026-12-04); before,
+# it always ran at info.
+ADDED_LATER: dict[str, dict[str, str]] = {"payments-api": {"API_LOG_LEVEL": "info"}}
 CONTAINER = re.compile(r"[0-9a-f]{64}")  # a container's full id, as `docker inspect` gives it
 SHORT_ID = re.compile(r"[0-9a-f]{12,64}")  # as `docker compose ps --quiet` prints one
 # The values known to be bad: the faults deploy them, and the demos use them as their known-bad baselines. The
@@ -161,6 +165,9 @@ class Deploy:
         if replaced is not None and (not isinstance(replaced, str) or not CONTAINER.fullmatch(replaced)):
             raise ValueError("not a container id")
         for name in ("settings", "replaced_settings"):
+            if isinstance(value[name], dict):  # an older line: what it ran then, after what it names
+                later = {key: then for key, then in ADDED_LATER.get(service, {}).items() if key not in value[name]}
+                value[name] = value[name] | later
             if value[name] is not None:
                 check_settings(service, value[name])
         return cls(**value)
