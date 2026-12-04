@@ -17,6 +17,8 @@ export PROVIDER_BREAKER := on
 export CHARGE_AMOUNT_UNIT := cents
 export REFUND_CONNECTION := returned
 export WEBHOOK_SECRET_VERSION := v1
+# And for the payments API's log level: debug only ever comes from a deploy (the held-out fault 2's decoy).
+export API_LOG_LEVEL := info
 
 # Only ever this repo's own project on this Mac: ignore variables that could point docker somewhere else.
 unexport DOCKER_HOST DOCKER_CONTEXT COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES

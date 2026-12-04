@@ -34,7 +34,11 @@ spec:
             - { name: OTEL_SEMCONV_STABILITY_OPT_IN, value: "http,database" }
             - name: DATABASE_URL
               valueFrom: { secretKeyRef: { name: patient-dev-secrets, key: PAYMENT_CONFIRMER_DATABASE_URL } }
-            - { name: KAFKA_BOOTSTRAP, value: "kafka:9092" }
+            - { name: KAFKA_BOOTSTRAP, value: "kafka:9095" }
+            # Its own Kafka login, as in compose.yaml: what it may do is in kafka-init's ACLs
+            - { name: KAFKA_SASL_USERNAME, value: payment-confirmer }
+            - name: KAFKA_SASL_PASSWORD
+              valueFrom: { secretKeyRef: { name: patient-dev-secrets, key: KAFKA_PAYMENT_CONFIRMER_PASSWORD } }
             - { name: CONFIRMER_HANDLER, value: by_our_id }
             - { name: BAD_EVENTS, value: dead_letter }
             - { name: HEARTBEAT_PATH, value: /tmp/payment-confirmer.heartbeat }

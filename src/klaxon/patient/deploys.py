@@ -53,6 +53,7 @@ SERVICES: dict[str, dict[str, tuple[str, tuple[str, ...]]]] = {
         "PROVIDER_BREAKER": ("PROVIDER_BREAKER", ("on", "off")),  # its circuit breaker (week 4)
         "CHARGE_AMOUNT_UNIT": ("CHARGE_AMOUNT_UNIT", ("cents", "dollars")),  # dollars: each charge 100x (fault 4)
         "REFUND_CONNECTION": ("REFUND_CONNECTION", ("returned", "kept")),  # kept: a connection leak (fault 6)
+        "API_LOG_LEVEL": ("LOG_LEVEL", ("info", "debug")),  # debug: more log lines (the held-out fault 2's decoy)
     },
     # The version of the webhook secret it accepts, never the secret: the provider signs with v1 (fault 5).
     "webhook-receiver": {"WEBHOOK_SECRET_VERSION": ("WEBHOOK_SECRET_VERSION", ("v1", "v2"))},

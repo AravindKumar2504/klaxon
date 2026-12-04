@@ -66,12 +66,14 @@ def test_a_deploy_of_the_settings_a_service_already_runs_does_nothing_and_logs_n
         ),
         ("ledger-consumer", GOOD["payment-confirmer"], "sets exactly"),
         ("ledger-consumer", ["LEDGER_HANDLER"], "sets exactly"),
-        # Week 4, item 4: the payments API's three settings, and the receiver's secret version (never a secret).
+        # Week 4, item 4: the payments API's settings (its log level since 2026-12-04, for the held-out fault 2's
+        # decoy), and the receiver's secret version (never a secret).
         (
             "payments-api",
             {"PROVIDER_BREAKER": "on"},
-            "sets exactly CHARGE_AMOUNT_UNIT, PROVIDER_BREAKER, REFUND_CONNECTION",
+            "sets exactly API_LOG_LEVEL, CHARGE_AMOUNT_UNIT, PROVIDER_BREAKER, REFUND_CONNECTION",
         ),
+        ("payments-api", GOOD["payments-api"] | {"API_LOG_LEVEL": "DEBUG"}, "must be one of info, debug"),
         ("payments-api", GOOD["payments-api"] | {"CHARGE_AMOUNT_UNIT": "euros"}, "must be one of cents, dollars"),
         ("payments-api", GOOD["payments-api"] | {"REFUND_CONNECTION": "leaky"}, "must be one of returned, kept"),
         ("webhook-receiver", {"WEBHOOK_SECRET_VERSION": "v1,v2"}, "must be one of v1, v2"),
@@ -261,7 +263,11 @@ def test_the_known_bad_values_are_the_faults_and_the_demos_and_each_is_a_value_a
     assert deploys.known_bad(GOOD["payments-api"] | {"CHARGE_AMOUNT_UNIT": "dollars"}) == ["CHARGE_AMOUNT_UNIT=dollars"]
     assert deploys.known_bad(GOOD["payments-api"] | {"REFUND_CONNECTION": "kept"}) == ["REFUND_CONNECTION=kept"]
     assert deploys.known_bad({"WEBHOOK_SECRET_VERSION": "v2"}) == ["WEBHOOK_SECRET_VERSION=v2"]
-    assert set(deploys.KNOWN_BAD) == {name for variables in SERVICES.values() for name in variables}  # each has one
+    # Each setting has a known-bad value but the payments API's log level: debug is harmless (the held-out fault 2's
+    # decoy, 2026-12-04), so a rollback may deploy either.
+    assert deploys.known_bad(GOOD["payments-api"] | {"API_LOG_LEVEL": "debug"}) == []
+    every = {name for variables in SERVICES.values() for name in variables}
+    assert set(deploys.KNOWN_BAD) == every - {"API_LOG_LEVEL"}
 
 
 def test_the_new_services_settings_are_read_back_from_their_containers_and_never_a_secret():
@@ -269,12 +275,14 @@ def test_the_new_services_settings_are_read_back_from_their_containers_and_never
         "PROVIDER_BREAKER": "on",
         "CHARGE_AMOUNT_UNIT": "dollars",
         "REFUND_CONNECTION": "returned",
+        "LOG_LEVEL": "debug",
         "DATABASE_URL": "postgresql://payments_api:a-password@postgres:5432/klaxon",
     }
     assert settings_of("payments-api", environment) == {
         "PROVIDER_BREAKER": "on",
         "CHARGE_AMOUNT_UNIT": "dollars",
         "REFUND_CONNECTION": "returned",
+        "API_LOG_LEVEL": "debug",
     }
     receiver = {"WEBHOOK_SECRET_VERSION": "v2", "WEBHOOK_SECRET_V1": "s1", "WEBHOOK_SECRET_V2": "s2"}
     assert settings_of("webhook-receiver", receiver) == {"WEBHOOK_SECRET_VERSION": "v2"}

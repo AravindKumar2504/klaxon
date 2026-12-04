@@ -54,12 +54,13 @@ type logs struct {
 	out      io.Writer // stdout
 }
 
-// newLogs reads LOG_LEVEL as Python's logging does: a level's name, INFO when the setting is unset.
+// newLogs reads LOG_LEVEL as the Python services do (common.configure_logging): a level's name, in any case, INFO when
+// the setting is unset.
 func newLogs(service, setting string, isSet bool, pipeline otellog.LoggerProvider, out io.Writer) (*logs, error) {
 	if !isSet {
 		setting = "INFO"
 	}
-	minimum, known := levelNumbers[setting]
+	minimum, known := levelNumbers[strings.ToUpper(setting)]
 	if !known {
 		return nil, fmt.Errorf("unknown LOG_LEVEL '%s'", setting)
 	}

@@ -33,7 +33,11 @@ spec:
             - { name: OTEL_SEMCONV_STABILITY_OPT_IN, value: "http,database" }
             - name: DATABASE_URL
               valueFrom: { secretKeyRef: { name: patient-dev-secrets, key: LEDGER_CONSUMER_DATABASE_URL } }
-            - { name: KAFKA_BOOTSTRAP, value: "kafka:9092" }
+            - { name: KAFKA_BOOTSTRAP, value: "kafka:9095" }
+            # Its own Kafka login, as in compose.yaml: what it may do is in kafka-init's ACLs
+            - { name: KAFKA_SASL_USERNAME, value: ledger-consumer }
+            - name: KAFKA_SASL_PASSWORD
+              valueFrom: { secretKeyRef: { name: patient-dev-secrets, key: KAFKA_LEDGER_CONSUMER_PASSWORD } }
             - { name: LEDGER_HANDLER, value: idempotent }
             - { name: BAD_EVENTS, value: dead_letter } # retry is the known-bad baseline: an unreadable message forever
             - { name: HEARTBEAT_PATH, value: /tmp/ledger-consumer.heartbeat }

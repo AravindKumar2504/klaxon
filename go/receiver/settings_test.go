@@ -4,9 +4,13 @@ package main
 // alone; the provider signs with v1).
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/twmb/franz-go/pkg/kgo"
+	"github.com/twmb/franz-go/pkg/sasl"
 )
 
 var (
@@ -111,8 +115,10 @@ func TestSettingsAreReadAsPythonReadsThem(t *testing.T) {
 	}
 }
 
-func TestLogLevelTakesPythonsNames(t *testing.T) {
-	for setting, want := range map[string]int{"DEBUG": 10, "INFO": 20, "WARN": 30, "WARNING": 30, "ERROR": 40, "CRITICAL": 50} {
+func TestLogLevelTakesPythonsNamesInAnyCase(t *testing.T) {
+	for setting, want := range map[string]int{
+		"DEBUG": 10, "INFO": 20, "WARN": 30, "WARNING": 30, "ERROR": 40, "CRITICAL": 50, "debug": 10, "Info": 20,
+	} {
 		l, err := newLogs(service, setting, true, nil, nil)
 		if err != nil || l.minimum != want {
 			t.Errorf("%s: %v", setting, err)
@@ -121,9 +127,62 @@ func TestLogLevelTakesPythonsNames(t *testing.T) {
 	if l, err := newLogs(service, "", false, nil, nil); err != nil || l.minimum != 20 {
 		t.Errorf("unset: %v", err)
 	}
-	for _, bad := range []string{"", "info", "10", "LOUD"} {
+	for _, bad := range []string{"", "10", "LOUD", "loud"} {
 		if _, err := newLogs(service, bad, true, nil, nil); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
+	}
+}
+
+// plainLogin is what a client's one SASL mechanism sends Kafka, and the mechanism's name.
+func plainLogin(t *testing.T, client *kgo.Client) (string, string) {
+	t.Helper()
+	mechanisms, _ := client.OptValue(kgo.SASL).([]sasl.Mechanism)
+	if len(mechanisms) != 1 {
+		t.Fatalf("%d SASL mechanisms, want 1", len(mechanisms))
+	}
+	_, sent, err := mechanisms[0].Authenticate(context.Background(), "kafka:9095")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return mechanisms[0].Name(), string(sent)
+}
+
+func TestTheKafkaLoginIsBothSettingsOrNone(t *testing.T) {
+	if login, err := kafkaLogin(lookup(map[string]string{})); err != nil || login != nil {
+		t.Errorf("neither set: %v, %v", login, err)
+	}
+	both := map[string]string{"KAFKA_SASL_USERNAME": "webhook-receiver", "KAFKA_SASL_PASSWORD": "not-real"}
+	login, err := kafkaLogin(lookup(both))
+	if err != nil {
+		t.Fatal(err)
+	}
+	publisher, err := newKafkaPublisher("127.0.0.1:1", service, newCapture(t).logs, login...) // nothing listens there
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer publisher.Close()
+	if name, sent := plainLogin(t, publisher.client); name != "PLAIN" || sent != "\x00webhook-receiver\x00not-real" {
+		t.Errorf("the publisher logs in with %s %q", name, sent)
+	}
+	for _, half := range []map[string]string{
+		{"KAFKA_SASL_USERNAME": "webhook-receiver"},
+		{"KAFKA_SASL_PASSWORD": "not-real"},
+		{"KAFKA_SASL_USERNAME": "webhook-receiver", "KAFKA_SASL_PASSWORD": ""},
+	} {
+		if _, err := kafkaLogin(lookup(half)); err == nil {
+			t.Errorf("%v accepted", half)
+		}
+	}
+}
+
+func TestWithNoLoginThePublisherHasNone(t *testing.T) {
+	publisher, err := newKafkaPublisher("127.0.0.1:1", service, newCapture(t).logs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer publisher.Close()
+	if mechanisms, _ := publisher.client.OptValue(kgo.SASL).([]sasl.Mechanism); len(mechanisms) != 0 {
+		t.Errorf("%d SASL mechanisms with no login", len(mechanisms))
 	}
 }

@@ -46,7 +46,12 @@ LEDGER = "ledger-consumer"
 GOOD_LEDGER = {"LEDGER_HANDLER": "idempotent", "LEDGER_BAD_EVENTS": "dead_letter"}
 OUTAGE_DELAY_SECONDS = 5.0  # longer than the payments API's 3 s timeout to the provider
 API = "payments-api"
-GOOD_API = {"PROVIDER_BREAKER": "on", "CHARGE_AMOUNT_UNIT": "cents", "REFUND_CONNECTION": "returned"}
+GOOD_API = {
+    "PROVIDER_BREAKER": "on",
+    "CHARGE_AMOUNT_UNIT": "cents",
+    "REFUND_CONNECTION": "returned",
+    "API_LOG_LEVEL": "info",
+}
 RECEIVER = "webhook-receiver"
 GOOD_RECEIVER = {"WEBHOOK_SECRET_VERSION": "v1"}
 

@@ -129,8 +129,8 @@ def test_the_service_takes_its_secrets_by_the_version_its_settings_name(monkeypa
     made = {}
     monkeypatch.setattr(receiver_app, "configure_logging", lambda name: None)
     monkeypatch.setattr(receiver_app.telemetry, "setup", lambda name: None)
-    monkeypatch.setattr(receiver_app, "KafkaPublisher", lambda bootstrap, client_id: FakePublisher())
-    monkeypatch.setattr(receiver_app, "observe_consumer_lag", lambda bootstrap: None)
+    monkeypatch.setattr(receiver_app, "KafkaPublisher", lambda bootstrap, client_id, login: FakePublisher())
+    monkeypatch.setattr(receiver_app, "observe_consumer_lag", lambda bootstrap, login: None)
     monkeypatch.setattr(receiver_app, "create_app", lambda publisher, secrets, **kwargs: made.update(secrets=secrets))
     monkeypatch.setattr(receiver_app.uvicorn, "run", lambda app, **kwargs: None)
     for name, value in ENV.items():
@@ -141,6 +141,36 @@ def test_the_service_takes_its_secrets_by_the_version_its_settings_name(monkeypa
     monkeypatch.delenv("WEBHOOK_SECRET_VERSION")
     receiver_app.main()
     assert made["secrets"] == [V1]
+
+
+def test_the_receiver_logs_in_to_kafka_as_itself_for_its_writes_and_its_lag(monkeypatch):
+    """main(), with every outside part made up: its own login (kafka_io.login_from_env) goes to both its clients."""
+    from klaxon.patient.services import receiver_app
+
+    logins = {}
+    monkeypatch.setattr(receiver_app, "configure_logging", lambda name: None)
+    monkeypatch.setattr(receiver_app.telemetry, "setup", lambda name: None)
+
+    def publisher(bootstrap, client_id, login):
+        logins["publisher"] = (bootstrap, login)
+        return FakePublisher()
+
+    monkeypatch.setattr(receiver_app, "KafkaPublisher", publisher)
+    monkeypatch.setattr(
+        receiver_app, "observe_consumer_lag", lambda bootstrap, login: logins.update(lag=(bootstrap, login))
+    )
+    monkeypatch.setattr(receiver_app, "create_app", lambda publisher, secrets, **kwargs: None)
+    monkeypatch.setattr(receiver_app.uvicorn, "run", lambda app, **kwargs: None)
+    for name, value in ENV.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("KAFKA_BOOTSTRAP", "kafka:9095")
+    monkeypatch.setenv("KAFKA_SASL_USERNAME", "webhook-receiver")
+    monkeypatch.setenv("KAFKA_SASL_PASSWORD", "not-real")
+    receiver_app.main()
+    login = {"sasl.username": "webhook-receiver", "sasl.password": "not-real", "security.protocol": "SASL_PLAINTEXT"}
+    for bootstrap, given in logins.values():
+        assert bootstrap == "kafka:9095" and given.items() >= login.items()
+    assert sorted(logins) == ["lag", "publisher"]
 
 
 def test_the_provider_signs_with_the_receivers_v1_secret_and_v2_is_another():

@@ -58,7 +58,7 @@ from psycopg_pool import ConnectionPool
 
 from klaxon.patient.services.common import Heartbeat, capped, env_str, log
 from klaxon.patient.services.events import BadEvent, ProviderEvent, parse_event
-from klaxon.patient.services.kafka_io import DLQ_TOPIC, EVENTS_TOPIC, KafkaPublisher, make_consumer
+from klaxon.patient.services.kafka_io import DLQ_TOPIC, EVENTS_TOPIC, KafkaPublisher, login_from_env, make_consumer
 from klaxon.patient.services.telemetry import trace_from_kafka
 
 logger = logging.getLogger("klaxon.consumer")
@@ -308,13 +308,15 @@ def open_pool(name: str) -> ConnectionPool:
 
 
 def serve(apply: Apply, *, group: str, verb: str, heartbeat_path: str) -> None:
-    """Run one consumer until SIGTERM: Kafka from KAFKA_BOOTSTRAP, the group's place in the log, dead letters."""
+    """Run one consumer until SIGTERM: Kafka from KAFKA_BOOTSTRAP, as this service's own login (kafka_io), the
+    group's place in the log, dead letters."""
     bootstrap = env_str("KAFKA_BOOTSTRAP", "kafka:9092")
+    login = login_from_env()
     topic = env_str("KAFKA_TOPIC", EVENTS_TOPIC)
     group = env_str("KAFKA_GROUP", group)
     bad_events = env_str("BAD_EVENTS", "dead_letter")
     log(logger, logging.INFO, "consumer settings", consumer=group, bad_events=bad_events)
-    consumer = make_consumer(bootstrap, group, client_id=f"{group}-{socket.gethostname()}")
+    consumer = make_consumer(bootstrap, group, client_id=f"{group}-{socket.gethostname()}", login=login)
 
     def assignment(kind: str) -> Callable[[Any, list], None]:
         def callback(consumer: Any, partitions: list) -> None:
@@ -329,7 +331,7 @@ def serve(apply: Apply, *, group: str, verb: str, heartbeat_path: str) -> None:
         return callback
 
     consumer.subscribe([topic], on_assign=assignment("assigned"), on_revoke=assignment("revoked"))
-    dead_letters = KafkaPublisher(bootstrap, client_id=f"{group}-dead-letters")
+    dead_letters = KafkaPublisher(bootstrap, client_id=f"{group}-dead-letters", login=login)
 
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())

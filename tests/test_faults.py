@@ -227,7 +227,12 @@ def test_fault_3_version_2_names_the_breaker_and_keeps_what_version_1_recorded()
 
 # Faults 4 to 6 (week 4, item 4): bad deploys of the payments API and of the webhook receiver
 
-API_GOOD = {"PROVIDER_BREAKER": "on", "CHARGE_AMOUNT_UNIT": "cents", "REFUND_CONNECTION": "returned"}
+API_GOOD = {
+    "PROVIDER_BREAKER": "on",
+    "CHARGE_AMOUNT_UNIT": "cents",
+    "REFUND_CONNECTION": "returned",
+    "API_LOG_LEVEL": "info",
+}
 
 
 @pytest.mark.parametrize(
@@ -273,10 +278,15 @@ def test_the_good_settings_are_those_compose_and_make_up_give_whatever_this_shel
     monkeypatch.setattr(stack, "compose", lambda *args, env: seen.append(env))
     stack.up("idempotent")
     makefile, compose = (stack.REPO / "Makefile").read_text(), (stack.REPO / "compose.yaml").read_text()
+    inside = {
+        name: named
+        for service in (faults.API, faults.RECEIVER)
+        for name, (named, _) in deploys.SERVICES[service].items()
+    }
     for name, value in good.items():
         assert seen[0][name] == value
         assert f"export {name} := {value}\n" in makefile
-        assert f"      {name}: ${{{name}:-{value}}}\n" in compose
+        assert f"      {inside[name]}: ${{{name}:-{value}}}\n" in compose  # the log level is LOG_LEVEL inside
     assert faults.GOOD_API == API_GOOD and set(good) == set(deploys.SERVICES["payments-api"]) | {
         "WEBHOOK_SECRET_VERSION"
     }

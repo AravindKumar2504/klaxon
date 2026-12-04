@@ -61,7 +61,13 @@ from klaxon.patient.services.common import (
     log,
 )
 from klaxon.patient.services.events import BadEvent, id_and_key
-from klaxon.patient.services.kafka_io import EVENTS_TOPIC, KafkaPublisher, PublishError, observe_consumer_lag
+from klaxon.patient.services.kafka_io import (
+    EVENTS_TOPIC,
+    KafkaPublisher,
+    PublishError,
+    login_from_env,
+    observe_consumer_lag,
+)
 
 logger = logging.getLogger("klaxon.receiver")
 tracer = trace.get_tracer("klaxon.receiver")
@@ -220,8 +226,9 @@ def main() -> None:
     configure_logging("webhook-receiver")
     telemetry.setup("webhook-receiver")
     bootstrap = env_str("KAFKA_BOOTSTRAP", "kafka:9092")
-    publisher = KafkaPublisher(bootstrap, client_id="webhook-receiver")
-    observe_consumer_lag(bootstrap)
+    login = login_from_env()
+    publisher = KafkaPublisher(bootstrap, client_id="webhook-receiver", login=login)
+    observe_consumer_lag(bootstrap, login=login)
     app = create_app(
         publisher,
         secrets=secrets_from_env(),

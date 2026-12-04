@@ -8,9 +8,10 @@
 //	POST /webhooks/provider
 //	GET  /healthz
 //
-// Settings: KAFKA_BOOTSTRAP (kafka:9092), KAFKA_TOPIC (provider-events), WEBHOOK_SECRET_VERSION (v1; v1,v2 during a
-// rotation), WEBHOOK_SECRET_V1, WEBHOOK_SECRET_V2, SIGNATURE_TOLERANCE_SECONDS (300), PORT (8000), LOG_LEVEL (INFO),
-// and OpenTelemetry's own OTEL_* variables.
+// Settings: KAFKA_BOOTSTRAP (kafka:9092), KAFKA_SASL_USERNAME and KAFKA_SASL_PASSWORD (its own Kafka login; none
+// when both are unset), KAFKA_TOPIC (provider-events), WEBHOOK_SECRET_VERSION (v1; v1,v2 during a rotation),
+// WEBHOOK_SECRET_V1, WEBHOOK_SECRET_V2, SIGNATURE_TOLERANCE_SECONDS (300), PORT (8000), LOG_LEVEL (INFO), and
+// OpenTelemetry's own OTEL_* variables.
 //
 // Run: /receiver           serve, until SIGTERM or Ctrl-C
 //
@@ -92,12 +93,16 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	publisher, err := newKafkaPublisher(bootstrap, service, logs)
+	login, err := kafkaLogin(os.LookupEnv)
+	if err != nil {
+		return err
+	}
+	publisher, err := newKafkaPublisher(bootstrap, service, logs, login...)
 	if err != nil {
 		return err
 	}
 	defer publisher.Close()
-	admin, err := kgo.NewClient(kgo.SeedBrokers(seeds(bootstrap)...))
+	admin, err := kgo.NewClient(append([]kgo.Opt{kgo.SeedBrokers(seeds(bootstrap)...)}, login...)...)
 	if err != nil {
 		return err
 	}

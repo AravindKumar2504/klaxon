@@ -197,7 +197,8 @@ def test_an_approved_rollback_on_kind_puts_back_the_settings_before_the_bad_depl
     steps = json.loads(patch[patch.index("--patch") + 1])
     assert steps[0] == {"op": "test", "path": "/metadata/resourceVersion", "value": "101"}  # unchanged since read
     assert ("rollout", "status", "deployment/payments-api", "--timeout=300s") in [args for _, args in calls]
-    assert {item["name"]: item.get("value") for item in made_up.env if "value" in item} == GOOD_API
+    inside = {named: name for name, (named, _) in cluster.deploys.SERVICES["payments-api"].items()}  # LOG_LEVEL
+    assert {inside[item["name"]]: item.get("value") for item in made_up.env if "value" in item} == GOOD_API
     log = deploys.DeployLog(tmp_path / "deploys-kind.jsonl").records()
     assert [line.by for line in log] == ["klaxon.faults", "Klaxon, approved request r-made-up"]
 

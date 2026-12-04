@@ -40,9 +40,10 @@ func (e publishError) Error() string { return string(e) }
 
 type kafkaPublisher struct{ client *kgo.Client }
 
-// newKafkaPublisher makes the producer. It connects when it is first used.
-func newKafkaPublisher(bootstrap, clientID string, l *logs) (*kafkaPublisher, error) {
-	client, err := kgo.NewClient(
+// newKafkaPublisher makes the producer, with the receiver's own login when it has one (kafkaLogin). It connects when
+// it is first used.
+func newKafkaPublisher(bootstrap, clientID string, l *logs, login ...kgo.Opt) (*kafkaPublisher, error) {
+	client, err := kgo.NewClient(append([]kgo.Opt{
 		kgo.SeedBrokers(seeds(bootstrap)...),
 		kgo.ClientID(clientID),
 		// Every in-sync copy has the write before the broker says so (acks=all). The producer is idempotent, as
@@ -54,7 +55,7 @@ func newKafkaPublisher(bootstrap, clientID string, l *logs) (*kafkaPublisher, er
 		kgo.RecordDeliveryTimeout(3*time.Second),
 		kgo.RecordPartitioner(librdkafkaPartitioner()),
 		kgo.WithLogger(kafkaLogger{l}),
-	)
+	}, login...)...)
 	if err != nil {
 		return nil, err
 	}
