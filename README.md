@@ -4,7 +4,7 @@
 
 Klaxon is an AI on-call engineer for a payments system. When an alert fires, it investigates metrics, logs and traces through read-only tools, and writes a diagnosis that cites its evidence. It can ask to roll back a deploy, and a person approves by typing the request's id in a terminal. Code then checks two things: whether the system is healthy again, and whether the money is right (the ledger balances, and no payment was lost or counted twice). On request, Klaxon then drafts the postmortem, for a person to review.
 
-Aravind Sundaravadivelu designed and built Klaxon, with Claude Code as his AI coding agent, as his final project for two Northeastern University courses (CSYE 7374 Introduction to Agentic AI and INFO 7375 Prompt Engineering and Agentic AI). He made every design decision, approved every action Klaxon took, labeled the runs its graders are checked against, and signs off on each milestone.
+Aravind Sundaravadivelu designed and built Klaxon, with Claude Code as his AI coding agent. He made every design decision, approved every action Klaxon took, labeled the runs its graders are checked against, and signs off on each milestone.
 
 All data is synthetic, and the payment provider is a simulator. Klaxon acts only on its own local demo system, and every action that changes something needs a person's approval.
 
