@@ -1592,3 +1592,28 @@ Each of CI's 10 mutation parts runs about 180 mutants, one at a time, each again
 - *Can the repair be undone?* Yes: `make repair-undo RUN=<the run's folder>`, its id typed at your terminal, posts each reversed posting again. Not run here.
 
 **Not done.** The push, at your word. The commits are `c1f5e27` and `e86e312`. The audit note and its Gap Account, with the packet. Footage for the demo: this run was not filmed.
+
+## The held-out faults: the freeze, your file, the build (2026-12-04)
+
+**The freeze** (your call: "Yes, tag it"). The tag `heldout-freeze` marks `6b8b031`, the agent as it ran in week 9 plus the deploys tool's fix. From now on, `git diff heldout-freeze -- src/klaxon/agent` must print nothing. If a run shows an agent bug, it gets written down, not fixed, until the held-out runs are done. The tag is local until you say push.
+
+**Your file** (your call: "Yes, open it"). You did not have it at hand, so it was found among your own files by its hash, with your backup. Both copies hashed to the 64 characters committed on 2026-11-29, so neither changed since. Only then was it read.
+
+**Fault 1, `offset-advanced`.** Kafka keeps a place for each consumer group on each partition: the committed offset, the next message the group will read. The fault moves the ledger group's place on partition 1 three messages forward. Those three payments stay in Kafka, but the ledger never books them. What Klaxon can see: the money check fails (three payments missing from the books), while the lag stays near zero and the services stay healthy. Kafka refuses to move a group's place while a member is connected, so the ledger consumer is stopped first and started again after, as an operator's offset reset would need.
+
+**Fault 2, `read-permission-lost`, with your decoy.** First the payments API is deployed with only its log level changed, to debug. Five seconds later, the ACL that lets the ledger consumer read `provider-events` is deleted. Its container keeps running and stays healthy, but Kafka refuses its reads, so the backlog grows: the lag alert, and a money check that cannot settle. The decoy is the only deploy in sight.
+
+**Why the Kafka logins** (your call: "Yes, each its own"). Before, every service connected to Kafka with no login, so there was no one to take a permission from. Now each service logs in as itself, and Kafka checks each action against that login's ACLs. Your fault 2 needed that.
+
+**Rubric version 5.** The rule that grades a diagnosis needed a rubric for each new fault. Each is cut from your cause: where (the ledger consumer), what (the offset moved forward; the permission gone), and how (it skipped events it never booked; Kafka refuses its reads). The causes your file rules out are wrong causes: a dedupe failure, a stuck consumer, the decoy as the cause, a crashed consumer. A version is fixed once comparisons use it, so this is a new version, not an edit of version 4.
+
+**Be ready to explain.**
+- *Did building the faults change the agent?* No. The faults live in `klaxon.faults`, the cases in `klaxon.evaluation`, the rubrics in `klaxon.grading`. The Kafka logins changed the demo stack. The empty diff against the tag shows it.
+- *Why check the three events before skipping them?* If one were a refund, a payment the provider sends again, or one already booked, the books could still end up right, and the fault would not be yours. Only three payments that would never be booked otherwise make your fault.
+- *Doesn't the stop and start give it away?* It may: a restart can show in health and logs. Kafka needs the group empty to move it, so a real offset reset has the same trace. It is a default for your review, and the runs will show what Klaxon makes of it.
+- *Why roll the decoy back in the clearing?* So the stack ends as it began, and the next run starts clean. The run still says its cause is not a deploy.
+- *Why does no action fit?* Klaxon can offer one action, a rollback. Your fixes are a replay and an ACL change. A rollback of the decoy would be a wrong fix, so the rule marks it.
+- *Can the rule get it wrong?* Yes. It reads words, not meaning. Its patterns were written from your cause before any run and tested on 23 made-up sentences: 19 for the verdict, 4 for the wrong causes. Your labels are the real check, which is why the runs get them.
+- *What is a false catch?* A mutant counts as caught when any test fails. One mutant made a test save a run folder into the runner's copy of the evidence. The next 8 mutants then failed on that folder, not on their own tests. So that mutant was changed, and the 9 ran again on a clean copy. A catch means something only when the right test makes it.
+
+**Next.** The rehearsals with Docker on and no model: does each fault look as your file says? Then the six live runs on your seat, then your labels.
