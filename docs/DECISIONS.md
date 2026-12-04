@@ -1312,3 +1312,9 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
   19. Each fault rehearsed once, on a fresh stack (`make reset`, `make up`), seed 7, with no model, as week 9's rehearsals were.
   20. Fault 1's rehearsal was not run again after the gofmt fix: it started before that commit, and the fix changed only two lines' spacing in the Go receiver. Its record says the code was not clean, and STATUS says why.
   21. Nothing in the faults changed after the rehearsals. Fault 2's first alert is `BooksBehindProvider`, not `ConsumerLagHigh`: his file names both, and which one fires first is the rules' timing, not the fault's.
+- **"Yes, run them"** (Aravind, 2026-12-04 UTC): the six live runs on his seat, `make eval CASES=heldout SEEDS=7,8,9`, with Docker on only for them.
+- **"also push the latest to main so that i can update my resume to latest klaxon in other chats"** (Aravind, 2026-12-04 UTC): `main` fast-forwarded from `b3708f0` to `37aab4c` and pushed. Then **"Yes, push the tag"**: the tag `heldout-freeze` pushed.
+- **Defaults of the live runs, for his review:**
+  22. `37aab4c` was pushed as it was, with no note first: the live runs had begun, and each records the commit it starts at, so nothing was committed while they ran. This note came after.
+  23. The deploy log's fix: a payments-api line from before its log level was a setting reads as it ran, at info. Nothing else is filled in, and the reader stays strict about every other setting. His log file was not changed.
+  24. The agent was not changed for the refused replies: the freeze holds until his call. The rule grades only the diagnoses the loop accepted, so the 5 count as no diagnosis; the refused replies stay in the runs' recordings.
