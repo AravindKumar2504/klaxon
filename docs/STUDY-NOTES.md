@@ -1633,4 +1633,4 @@ Each of CI's 10 mutation parts runs about 180 mutants, one at a time, each again
 
 **Your call** ("Yes, keep it"). The held-out result stands as the frozen agent gave it: 1 of 6 by the rule, 0 of 6 with your label first. The five refused replies are reported beside it, never graded.
 
-**Next.** Your review of the defaults (1 to 25), and your word on the push.
+**Next.** Your review of the defaults (1 to 25). Pushed at your word ("Yes, push"): everything through your call (`53deb49`).
