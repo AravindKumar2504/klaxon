@@ -1616,4 +1616,9 @@ Each of CI's 10 mutation parts runs about 180 mutants, one at a time, each again
 - *Can the rule get it wrong?* Yes. It reads words, not meaning. Its patterns were written from your cause before any run and tested on 23 made-up sentences: 19 for the verdict, 4 for the wrong causes. Your labels are the real check, which is why the runs get them.
 - *What is a false catch?* A mutant counts as caught when any test fails. One mutant made a test save a run folder into the runner's copy of the evidence. The next 8 mutants then failed on that folder, not on their own tests. So that mutant was changed, and the 9 ran again on a clean copy. A catch means something only when the right test makes it.
 
-**Next.** The rehearsals with Docker on and no model: does each fault look as your file says? Then the six live runs on your seat, then your labels.
+**The rehearsals** (your call: "Yes, run them"). A rehearsal runs a fault under traffic with the alert rules, but calls no model. It checks that the fault looks the way your file says, before any run on your seat.
+- *Fault 1.* The ledger group's place moved three messages forward, past three payments worth $145.23. At the next check, about 29 s later, the money check failed: $145.23 missing from the books. Lag stayed 0, because the consumer was past them. The replay booked the three, and the books were right again.
+- *Fault 2.* Your decoy deployed, and 5 s later the ledger lost its permission to read. The backlog grew: 48, then 145 messages. The books alert fired first, about 53 s in, because the money check could not settle twice in a row. The lag alert needs two checks above 50, and the first was 48. The decoy caused no errors.
+- *Be ready to explain:* the ledger consumer never crashed. It logged four Kafka warnings the moment its permission went, then nothing more. So Klaxon has to find those four lines among many. That is part of what the live runs test.
+
+**Next.** The six live runs on your seat (your OK first), then your labels.
