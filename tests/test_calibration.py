@@ -60,10 +60,10 @@ def test_the_13_saved_diagnoses_are_the_12_fault_runs_and_week_3s_first_live_run
 
 
 def test_the_rule_agrees_with_64_of_the_66_and_misses_only_where_version_1_grades_fault_3_before_the_breaker():
-    # Measured offline: a regression check on the rule, not a claim that it reads meaning (its version 4 patterns were
-    # written knowing these sentences).
+    # Measured offline: a regression check on the rule, not a claim that it reads meaning (its patterns, version 4's and
+    # unchanged in version 5, were written knowing these sentences).
     graded = [(s, calibration.rule_on(s)) for s in calibration.SENTENCES]
-    assert Counter(rule["rubric_version"] for _, rule in graded) == {4: 61, 1: 5}
+    assert Counter(rule["rubric_version"] for _, rule in graded) == {5: 61, 1: 5}
     wrong = [(s.hypothesis, rule["verdict"]) for s, rule in graded if rule["verdict"] != s.expected]
     assert wrong == [
         ("PostgreSQL is slow and payments-api requests wait on it; fake-provider looks healthy.", "names the cause"),
@@ -155,7 +155,7 @@ def test_the_report_counts_each_grader_against_the_expected_verdicts_on_all_66(w
     page = calibration.markdown(found)
     assert "- The rule agrees with the expected verdict on 64 of 66." in page
     assert "- The judge agrees on 1 of 2; no verdict on 1; judged 3 of 66." in page  # the review's M5: never "3 of 3"
-    assert "expected partly; rule partly (version 4); judge names the cause; no fix given: Made up" in page
+    assert "expected partly; rule partly (version 5); judge names the cause; no fix given: Made up" in page
 
 
 def test_a_calibration_that_stopped_says_so_and_what_it_did_not_judge(world):
@@ -222,7 +222,7 @@ def test_the_report_puts_the_rule_the_judge_and_aravind_side_by_side_and_holds_b
     assert said["rule_with_judge"] == {"agree": 1, "of": 1} and said["judge_with_aravind"] == {"agree": 1, "of": 1}
     assert said["rule_with_aravind"] == {"agree": 1, "of": 1} and said["rule_fix_with_aravind"] == {"agree": 1, "of": 1}
     page = calibration.markdown(found)
-    assert "| 2026-10-18T112951Z_loop_ledgerlaghigh | false-alarm | misses the cause (v4), fix False |" in page
+    assert "| 2026-10-18T112951Z_loop_ledgerlaghigh | false-alarm | misses the cause (v5), fix False |" in page
     held = f"{calibration.HELD_BACK} | {calibration.HELD_BACK} | - |"
     assert f"| 2026-10-19T024001Z_fault-run_provider-outage | provider-outage | {held}" in page  # judged, not labeled
     assert (

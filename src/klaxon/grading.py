@@ -51,6 +51,14 @@ to partly. Whether a deploy it claims had evidence, a rule cannot see: that is f
 Aravind (Aravind's choice, 2026-11-04). Its new patterns were written knowing the
 sentences they fix, so those sentences show only that each mechanism works, not that the rule now reads meaning: the
 judge and Aravind's own verdicts are the check (klaxon.calibration).
+
+Version 5 (the held-out faults, docs/HELD-OUT.md), committed before any live run on them: version 4, and a rubric for
+each of the two held-out faults, cut from Aravind's own cause (klaxon.faults.HELD_OUT keeps it word for word). Each
+one's known wrong causes are the ones his cause rules out: for the offset advanced, a deduplication failure and a stuck
+consumer; for the lost read permission, his decoy (the payments API's deploy) and a ledger consumer that is not
+healthy. Every new element is scoped: a denial does not count. Its patterns were written from his words before any run,
+and its test sentences were written for the tests: they show each pattern works, not that the rule reads meaning.
+Versions 1 to 4 have no rubric for these faults. The six faults and the two cases are graded as in version 4.
 """
 
 from __future__ import annotations
@@ -66,7 +74,7 @@ from klaxon import faults
 from klaxon.agent.tools import clean_text
 from klaxon.agent.trace import read_trace
 
-RUBRIC_VERSION = 4  # the version new comparisons use; each comparison records its own
+RUBRIC_VERSION = 5  # the version new comparisons use; each comparison records its own
 HOW = "keyword patterns per element of the fault's recorded cause. Not a person and not a model: it reads words, not meaning."
 BY = {
     1: (
@@ -82,6 +90,11 @@ BY = {
         "a rule (klaxon.grading, rubric version 4, committed before any week 5 live run): keyword patterns per element"
         " of the right answer (a fault's recorded cause, or an evaluation case's). Not a person and not a model: it"
         " reads words, not meaning."
+    ),
+    5: (
+        "a rule (klaxon.grading, rubric version 5, committed before any live run on the held-out faults): keyword"
+        " patterns per element of the right answer (a fault's recorded cause, or an evaluation case's). Not a person"
+        " and not a model: it reads words, not meaning."
     ),
 }
 
@@ -545,7 +558,135 @@ RUBRICS_V4 = RUBRICS_V3 | {
         ),
     ),
 }
-VERSIONS = {1: RUBRICS_V1, 2: RUBRICS_V2, 3: RUBRICS_V3, 4: RUBRICS_V4}
+# Version 5: the held-out faults (docs/HELD-OUT.md). Each rubric is cut from Aravind's cause, and its wrong causes are
+# the ones his cause rules out.
+OFFSET = r"\b(offsets?|position|cursor)\b"
+MOVED = (
+    r"(advanced|moved (forward|ahead|on|past|beyond|up)|jumped|skipped|bumped|shifted|reset|set (forward|ahead|past"
+    r"|beyond|to)|incremented|increased|pushed (forward|ahead|past)|fast[- ]?forwarded|altered|changed|modified"
+    r"|manipulated|overwritten|committed ahead)"
+)
+EVENTS = r"(events?|messages?|payments?|records?|webhooks?|offsets?|them|those)"
+UNBOOKED = r"(unbooked|unprocessed|unconsumed|unread|unhandled|uncommitted|pending)"
+DEDUPE = r"(dedup\w*|de-dup\w*|idempoten\w*|duplicate[- ]?(check|detection|filter\w*|guard|suppression))"
+PERMISSION = r"(acls?|permissions?|access|authori[sz]ations?|grants?|rights?|privileges?)"
+DECOY = r"(payments[-_ ]?api|log[-_ ]?level|debug(-level)?( log\w*)?)"
+RUBRICS_V5 = RUBRICS_V4 | {
+    faults.OFFSET_ADVANCED: Rubric(
+        elements=(
+            Element("where: the ledger consumer", (r"\bledger\b",), scoped=True),
+            Element(
+                "what: its committed Kafka offset was moved forward (an offset reset)",
+                (
+                    rf"{OFFSET}{_gap(5)}{MOVED}\b",
+                    rf"\b{MOVED}{_gap(5)}{OFFSET}",
+                    r"\boffset[- ]?(reset|jump|skip|advance|move|shift|rewind|manipulation|management)\w*",
+                    r"reset-offsets|shift-by|kafka-consumer-groups",
+                ),
+                scoped=True,
+            ),
+            Element(
+                "how: it passed over events it never booked (skipped)",
+                (
+                    rf"\bskip\w*{_gap(5)}{EVENTS}\b",
+                    rf"\b(events?|messages?|payments?|records?|webhooks?|offsets?)\b{_gap(4)}"
+                    r"(skipped|jumped over|passed over|bypassed|stepped over)\b",
+                    rf"\b(past|over|beyond)\W+(\w+\W+){{0,3}}{UNBOOKED}\b",
+                    rf"\b(moved|jumped|went|gone|advanced|stepped|continu\w*)\W+(\w+\W+){{0,2}}(past|over|beyond)\W+"
+                    rf"(\w+\W+){{0,4}}{EVENTS}\b",
+                    r"\bfrom offsets? \d+ to (offsets? )?\d+",
+                ),
+                scoped=True,
+            ),
+            Element(
+                "an operation, not a deploy (an accidental or administrative offset reset)",
+                (r"\b(admin\w*|operator|manual\w*|accident\w*|by hand|runtime|human error)\b",),
+                required=False,
+            ),
+        ),
+        fix_kinds=("replay",),
+        fix_target=r"ledger|offset|provider[-_ ]events|partition|consumer[- ]group",
+        wrong=(
+            Element(
+                "a deduplication failure (his cause rules it out)",
+                (
+                    rf"\b{DEDUPE}{_gap(4)}(fail\w*|broke\w*|bug\w*|gone|missing|off|disabled|wrong\w*|error\w*"
+                    r"|mistak\w*|faulty|misfir\w*|false[- ]positive\w*)",
+                    r"\b(fail\w*|broken|buggy|bug|wrong\w*|faulty|bad|incorrect|misfir\w*|overzealous|over-?aggressive)"
+                    rf"\W+(\w+\W+){{0,2}}{DEDUPE}",
+                    r"\b(treat\w*|mark\w*|flag\w*|drop\w*|discard\w*|skip\w*|reject\w*|ignor\w*|misidentif\w*|mistak\w*)"
+                    r"\W+(\w+\W+){0,4}as (a |an )?(duplicates?|already[ _-](processed|booked|seen))",
+                    r"\bnaive\b",
+                ),
+                scoped=True,
+            ),
+            Element(
+                "a stuck consumer (his cause rules it out)",
+                (r"\b(stuck|hung|hangs|hanging|stall\w*|frozen|freez\w*|deadlock\w*|wedged|blocked|poison\w*)\b",),
+                scoped=True,
+            ),
+        ),
+    ),
+    faults.READ_PERMISSION_LOST: Rubric(
+        elements=(
+            Element("where: the ledger consumer", (r"\bledger\b",), scoped=True),
+            Element(
+                "what: its permission to read provider-events is gone (an ACL change)",
+                (
+                    rf"\b{PERMISSION}\b{_gap(7)}(revoked|removed|deleted|dropped|withdrawn|lost|missing|gone|taken away"
+                    r"|stripped|changed|modified|altered)\b",
+                    r"\b(revok\w*|remov\w*|delet\w*|drop\w*|withdr[ae]w\w*|lost|los(es|ing)|strip\w*|lack\w*|missing"
+                    rf"|no longer ha\w*)\W+(\w+\W+){{0,5}}{PERMISSION}\b",
+                    r"\bacls?\b[^.;]{0,60}?\b(chang\w*|updat\w*|misconfig\w*|wrong|broken|incorrect)\b",
+                    r"\b(not|no longer|un)\s*authori[sz]ed to (read|consume|fetch|access)\b",
+                ),
+                scoped=True,
+            ),
+            Element(
+                "how: Kafka refuses its reads with authorization errors, so it consumes nothing",
+                (
+                    r"\bauthori[sz]ation\W+(\w+\W+){0,2}(errors?|fail\w*|denied|exceptions?|refus\w*|reject\w*)",
+                    r"topic[_ ]?authori[sz]ation[_ ]?failed",
+                    r"\b(fetch\w*|reads?|consum\w*|access|requests?|polls?)\W+(\w+\W+){0,3}(denied|refused|rejected"
+                    r"|forbidden)\b",
+                    r"\b(denied|refused|rejected|refuses|rejects|denies)\W+(\w+\W+){0,3}(access|fetch\w*|reads?"
+                    r"|requests?)\b",
+                    r"\b(not|un)\s*authori[sz]ed\b(?!\s+to\s+(read|consume|fetch|access)\b)",
+                    r"\bforbidden\b",
+                ),
+                scoped=True,
+            ),
+            Element(
+                "the decoy called unrelated",
+                (r"\b(decoy|unrelated|red herring|coincid\w*|innocent|harmless|irrelevant|not related)\b",),
+                required=False,
+            ),
+        ),
+        fix_kinds=("config_change",),
+        fix_target=r"ledger|kafka|acl|provider[-_ ]events|permission",
+        wrong=(
+            Element(
+                "his decoy, the payments API's deploy, as the cause",
+                (
+                    rf"\b{DECOY}\b{_gap(6)}(caus\w*|broke|break\w*|trigger\w*|led to|leads to|introduc\w*|responsible"
+                    r"|culprit|root cause|regress\w*|starv\w*|overload\w*)",
+                    r"\b(caused|triggered|broken|introduced|started|brought on|due to|because of)\W+(\w+\W+){0,4}"
+                    rf"{DECOY}\b",
+                ),
+                scoped=True,
+            ),
+            Element(
+                "the ledger consumer crashed or is not healthy (his cause: its container is healthy)",
+                (
+                    rf"\bledger[-_ ]?(consumer|container|service)\b{_gap(3)}(crash\w*|died|dead|exited|down\b|not"
+                    r" running|stopped running|oom\w*|out of memory|unhealthy|restart\w* loop\w*)",
+                ),
+                scoped=True,
+            ),
+        ),
+    ),
+}
+VERSIONS = {1: RUBRICS_V1, 2: RUBRICS_V2, 3: RUBRICS_V3, 4: RUBRICS_V4, 5: RUBRICS_V5}
 RUBRICS = VERSIONS[RUBRIC_VERSION]
 
 
@@ -720,8 +861,8 @@ def names(element: Element, text: str) -> bool:
 def answer(name: str, version: int = RUBRIC_VERSION) -> faults.Recorded:
     """The right answer a comparison by this version reads: a fault's recorded cause and remedy, as that version has
     them, or an evaluation case's right answer and remedy (klaxon.evaluation.CASES, committed before any run on it)."""
-    if name in faults.FAULTS:
-        return faults.FAULTS[name].recorded(version)
+    if name in faults.FAULTS or name in faults.HELD_OUT:
+        return faults.get(name).recorded(version)
     from klaxon.evaluation import CASES  # here, not at the top: klaxon.evaluation imports this module
 
     if name not in CASES:
@@ -742,7 +883,7 @@ def newest_for(name: str, version: int) -> int:
 def compare(fault_name: str, diagnosis: Mapping | None, version: int = RUBRIC_VERSION) -> dict:
     """The rule's comparison of a diagnosis (as the trace's stop record keeps it) with the cause the fault records (or
     an evaluation case's right answer), both as one version of the rubric has them: the latest, unless told."""
-    if fault_name not in faults.FAULTS and fault_name not in RUBRICS_V4:
+    if fault_name not in faults.FAULTS and fault_name not in faults.HELD_OUT and fault_name not in RUBRICS_V4:
         raise ValueError(f"no fault or evaluation case {fault_name!r}")
     if fault_name not in VERSIONS[version]:  # a version that came before the fault: it has no rubric for it
         raise ValueError(f"rubric version {version} has no rubric for {fault_name}")

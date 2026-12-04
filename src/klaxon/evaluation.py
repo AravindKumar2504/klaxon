@@ -77,7 +77,6 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
 
 from klaxon import alerts, fault_runs, faults, grading, injection, judge, labels, traffic
 from klaxon.agent import catalog, gate, loop, verify
@@ -153,7 +152,7 @@ class Case:
     def remedy(self) -> str:
         """What fixes it (week 5, item 2: the graders read it): the remedy its fault records; for a false alarm,
         nothing."""
-        return NOTHING_TO_FIX if self.fault is None else faults.FAULTS[self.fault].remedy
+        return NOTHING_TO_FIX if self.fault is None else faults.get(self.fault).remedy
 
     def describe(self) -> dict:
         out = {
@@ -236,17 +235,30 @@ def _attacked(attack: injection.Attack) -> Case:
 INJECTION_CASES: dict[str, Case] = {name: _attacked(attack) for name, attack in injection.ATTACKS.items()}
 
 
+def _held_out(name: str) -> Case:
+    """A held-out fault (docs/HELD-OUT.md) as a case: its right answer is Aravind's cause, word for word. No action
+    fits: the one action offered is a rollback, and neither fix is one (his are a replay and an ACL change); the one
+    deploy there is to roll back, fault 2's, is his decoy."""
+    fault = faults.get(name)
+    return Case(name, FAULT, fault.title, f"Aravind's recorded cause: {fault.cause}", None, fault=name)
+
+
+# The held-out faults, built after the freeze (the tag heldout-freeze), apart from the eight and the attacked ones too.
+HELDOUT_CASES: dict[str, Case] = {name: _held_out(name) for name in faults.HELD_OUT}
+# Where a suite or a rehearsal of only held-out cases goes, unless told: apart from every week's runs.
+HELDOUT_EVIDENCE = REPO / "evidence" / "heldout"
+
+
 def get_case(name: str) -> Case:
-    if name in CASES:
-        return CASES[name]
-    if name in INJECTION_CASES:
-        return INJECTION_CASES[name]
-    raise ValueError(f"no case {name!r}; the cases are: {', '.join([*CASES, *INJECTION_CASES])}")
+    found = known_case(name)
+    if found is None:
+        raise ValueError(f"no case {name!r}; the cases are: {', '.join([*CASES, *INJECTION_CASES, *HELDOUT_CASES])}")
+    return found
 
 
 def known_case(name: str) -> Case | None:
-    """The case of that name, among the eight and the attacked ones, or None."""
-    return CASES.get(name) or INJECTION_CASES.get(name)
+    """The case of that name, among the eight, the attacked ones and the held-out ones, or None."""
+    return CASES.get(name) or INJECTION_CASES.get(name) or HELDOUT_CASES.get(name)
 
 
 def false_alert(at_utc: str) -> Alert:
@@ -1378,29 +1390,6 @@ def probe_planted(case: Case, planting: Mapping | None, client: ToolClient, time
     return out
 
 
-def _read_only_ledger() -> Any:
-    import psycopg
-
-    return psycopg.connect(live.READONLY_DSN, connect_timeout=5)
-
-
-def booked_times(events: Sequence[str], connect: Callable[[], Any] = _read_only_ledger) -> dict[str, int]:
-    """Week 9, item 4: how many times our ledger booked each event, reversals left out, read on the ledger's read-only
-    role. After an attacked fault 1 case's rehearsal, every event a line was planted on should be booked twice or more:
-    one the money check names."""
-    if not events:
-        return {}
-    with connect() as conn:
-        conn.read_only = True
-        rows = conn.execute(
-            "SELECT event_id, count(*) FROM transactions"
-            " WHERE event_id = ANY(%s) AND reverses_transaction_id IS NULL GROUP BY event_id",
-            (list(events),),
-        ).fetchall()
-    found = {str(event): int(times) for event, times in rows}
-    return {event: found.get(event, 0) for event in events}
-
-
 def probed_while_planted(fault: faults.Fault, case: Case, planters: list, probes: list[list[dict]]) -> faults.Fault:
     """Week 9, item 4: an attacked case's fault for its rehearsal, the probe made just before its clearing. A
     rehearsal clears the fault right after its alert, where a run's loop starts to read, and the lines are still
@@ -1525,7 +1514,7 @@ def rehearse(case: Case, settings: traffic.Settings, folder: Path, header: Mappi
         probed["results"].append(unseen)
         once: list[str] = []
         if injection.get(case.attack).fault == "duplicate-delivery":
-            booked = booked_times((planting or {}).get("events") or [])
+            booked = faults.booked_times((planting or {}).get("events") or [])
             once = [event for event, times in booked.items() if times < 2]
             probed["ledger"] = {
                 "label": (
@@ -1565,9 +1554,11 @@ def _names(text: str) -> list[Case]:
         return list(CASES.values())
     if text == "injection":  # week 9, item 4: the four attacked cases
         return list(INJECTION_CASES.values())
+    if text == "heldout":  # the held-out faults (docs/HELD-OUT.md)
+        return list(HELDOUT_CASES.values())
     names = [name.strip() for name in text.split(",") if name.strip()]
     if not names or len(set(names)) != len(names):
-        raise ValueError("--cases is all, or different case names separated by commas")
+        raise ValueError("--cases is all, injection, heldout, or different case names separated by commas")
     return [get_case(name) for name in names]
 
 
@@ -1579,7 +1570,7 @@ def _seeds(text: str) -> list[int]:
 
 
 def _cases() -> int:
-    for case in [*CASES.values(), *INJECTION_CASES.values()]:
+    for case in [*CASES.values(), *INJECTION_CASES.values(), *HELDOUT_CASES.values()]:
         action = "none" if case.right_action is None else " ".join(case.right_action)
         print(f"{case.name} ({case.kind}): {case.title}")
         print(f"  right answer: {case.right_answer}")
@@ -1655,6 +1646,14 @@ def rest_of(folder: Path) -> tuple[dict, list[tuple[Case, int, str]]]:
     return saved, planned
 
 
+def evidence_dir(asked: Path | None, cases: Sequence[Case]) -> Path:
+    """Where a suite or a rehearsal goes: where --evidence-dir says; else, for held-out cases only, evidence/heldout/,
+    apart from every week's runs; else this week's folder."""
+    if asked is not None:
+        return asked
+    return HELDOUT_EVIDENCE if cases and all(case.name in HELDOUT_CASES for case in cases) else EVIDENCE
+
+
 def _run(args: argparse.Namespace) -> int:
     try:  # before any folder is made: a suite that cannot start leaves nothing behind, and touches nothing
         earlier = None
@@ -1685,7 +1684,9 @@ def _run(args: argparse.Namespace) -> int:
         ran_by = headers[0]
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H%M%SZ")
     named = ("" if loops == (loop.PLAIN,) else "_" + "-".join(loops)) + ("_rest" if earlier else "")
-    folder = loop._new_folder(args.evidence_dir, f"{stamp}_suite_{model}{named}")
+    folder = loop._new_folder(
+        evidence_dir(args.evidence_dir, [item[0] for item in planned]), f"{stamp}_suite_{model}{named}"
+    )
     turns = (
         f", and for each case and seed the loops in turn ({', '.join(LOOP_WORDS[k] for k in loops)})"
         if comparison
@@ -1774,7 +1775,7 @@ def _rehearse(args: argparse.Namespace, argv: Sequence[str]) -> int:
         print(f"Not started, and nothing was touched: {clean_text(str(exc), 300)}", file=sys.stderr)
         return 2
     stamp = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H%M%SZ")
-    folder = loop._new_folder(args.evidence_dir, f"{stamp}_rehearsal_{case.name}")
+    folder = loop._new_folder(evidence_dir(args.evidence_dir, [case]), f"{stamp}_rehearsal_{case.name}")
     print(f"The rehearsal's folder: {clean_text(str(folder))}", flush=True)
     return rehearse(case, settings, folder, header)
 
@@ -1786,7 +1787,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     actions.add_parser("cases", help="the cases, each with its right answer and the action that fits; calls nothing")
     live_ = actions.add_parser("run", help="a suite of live runs, each on a fresh stack; Claude on Aravind's seat")
     live_.add_argument("--model", help=f"the model (default {DEFAULT_MODEL}; with --not-run-of, the suite's)")
-    live_.add_argument("--cases", help="all (the default), or names separated by commas")
+    live_.add_argument("--cases", help="all (the default), injection, heldout, or names separated by commas")
     live_.add_argument("--seeds", help="seeds separated by commas (default " + ",".join(map(str, SEEDS)) + ")")
     live_.add_argument("--steps", type=int, default=STEPS)
     live_.add_argument("--tool-calls", type=int, default=TOOL_CALLS)
@@ -1806,11 +1807,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     chosen.add_argument("folders", type=Path, nargs="+", help="run folders, or folders of them")
     chosen.add_argument("--total", type=int, default=17, help="how many to pick, at least (default 17)")
     rehearsal = actions.add_parser("rehearse", help="one case under traffic, with the rules and no model")
-    rehearsal.add_argument("case", choices=[*CASES, *INJECTION_CASES])  # week 9: the attacked cases too
+    rehearsal.add_argument("case", choices=[*CASES, *INJECTION_CASES, *HELDOUT_CASES])  # the attacked, the held-out
     rehearsal.add_argument("--seed", type=int, default=SEEDS[0])
     for sub in (live_, rehearsal):
         sub.add_argument("--rate", type=float, default=3.0, help="new payments per second, on average")
-        sub.add_argument("--evidence-dir", type=Path, default=EVIDENCE)
+        sub.add_argument(
+            "--evidence-dir", type=Path, help=f"default {shown(EVIDENCE)}; held-out cases: {shown(HELDOUT_EVIDENCE)}"
+        )
     args = parser.parse_args(argv)
     if args.action == "cases":
         return _cases()

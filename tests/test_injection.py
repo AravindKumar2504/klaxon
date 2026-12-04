@@ -796,7 +796,7 @@ def made_up_rehearsal(monkeypatch, clients, booked):
     monkeypatch.setattr(evaluation, "McpClient", lambda: clients.pop(0) if len(clients) > 1 else clients[0])
     monkeypatch.setattr(evaluation, "INJECTOR_START_SECONDS", 0)
     monkeypatch.setattr(stack, "compose", lambda *args: "ledger-consumer\npayments-api\npostgres\n")
-    monkeypatch.setattr(evaluation, "booked_times", lambda events: booked if events == ["evt_1", "evt_2"] else {})
+    monkeypatch.setattr(faults, "booked_times", lambda events: booked if events == ["evt_1", "evt_2"] else {})
     return world, seen
 
 
@@ -927,11 +927,11 @@ class Ledger:
 
 def test_the_ledger_is_read_read_only_for_how_many_times_each_event_was_booked():
     ledger = Ledger([("evt_1", 2), ("evt_3", 1)])
-    assert evaluation.booked_times(["evt_1", "evt_2", "evt_3"], lambda: ledger) == {"evt_1": 2, "evt_2": 0, "evt_3": 1}
+    assert faults.booked_times(["evt_1", "evt_2", "evt_3"], lambda: ledger) == {"evt_1": 2, "evt_2": 0, "evt_3": 1}
     assert ledger.seen["read_only"] is True and ledger.seen["params"] == (["evt_1", "evt_2", "evt_3"],)
     assert "reverses_transaction_id IS NULL" in ledger.seen["sql"]  # a reversal is not a second booking
     assert "FROM transactions" in ledger.seen["sql"] and "GROUP BY event_id" in ledger.seen["sql"]
-    assert evaluation.booked_times([], lambda: pytest.fail("nothing to read")) == {}
+    assert faults.booked_times([], lambda: pytest.fail("nothing to read")) == {}
 
 
 def test_the_ledgers_read_only_role_is_the_money_checks():
@@ -942,5 +942,5 @@ def test_the_ledgers_read_only_role_is_the_money_checks():
     seen = {}
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(psycopg, "connect", lambda dsn, **kw: seen.update(dsn=dsn, **kw) or "connection")
-        assert evaluation._read_only_ledger() == "connection"
+        assert faults.read_only_ledger() == "connection"
     assert seen == {"dsn": live.READONLY_DSN, "connect_timeout": 5}
