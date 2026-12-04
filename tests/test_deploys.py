@@ -178,6 +178,13 @@ def _line(**changes):
         _line(by=""),
         _line(extra="field"),
         json.dumps({key: value for key, value in json.loads(_line()).items() if key != "by"}),
+        # A setting that came later is filled in on its own service only, and nothing else is.
+        _line(settings=NAIVE | {"API_LOG_LEVEL": "info"}),
+        _line(
+            service="payments-api",
+            settings={"PROVIDER_BREAKER": "on", "REFUND_CONNECTION": "returned"},
+            replaced_settings=GOOD["payments-api"],
+        ),
     ],
 )
 def test_a_line_that_was_edited_by_hand_makes_the_whole_log_untrusted(line):
@@ -185,6 +192,26 @@ def test_a_line_that_was_edited_by_hand_makes_the_whole_log_untrusted(line):
     log.path.write_text(_line() + "\n" + line + "\n")
     with pytest.raises(DeployError, match=r"the deploy log has a line it cannot read \(line 2\)"):
         log.latest("ledger-consumer")
+
+
+def test_a_payments_api_line_from_before_its_log_level_was_a_setting_reads_as_it_ran_at_info():
+    """The held-out fault 2's decoy made the payments API's log level a deploy setting (2026-12-04). The lines logged
+    before never name it, and those deploys ran at info: read so, never as lines that make the whole log untrusted.
+    A line that names it keeps what it names."""
+    before = {name: value for name, value in GOOD["payments-api"].items() if name != "API_LOG_LEVEL"}
+    log = DeployLog()
+    old = _line(service="payments-api", settings=before | {"PROVIDER_BREAKER": "off"}, replaced_settings=before)
+    new = _line(
+        seq=2,
+        service="payments-api",
+        settings=GOOD["payments-api"] | {"API_LOG_LEVEL": "debug"},
+        replaced_settings=GOOD["payments-api"] | {"PROVIDER_BREAKER": "off"},
+    )
+    log.path.write_text(old + "\n" + new + "\n")
+    first, second = log.records()
+    assert first.settings == GOOD["payments-api"] | {"PROVIDER_BREAKER": "off"}  # API_LOG_LEVEL: info
+    assert first.replaced_settings == GOOD["payments-api"]
+    assert second.settings["API_LOG_LEVEL"] == "debug" and log.latest("payments-api") == second
 
 
 def test_a_bad_line_never_stops_a_deploy_from_being_logged():
