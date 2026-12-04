@@ -208,11 +208,13 @@ def test_held_out_runs_go_to_a_folder_of_their_own_unless_told():
 def test_a_held_out_case_is_rehearsed_into_its_own_folder(monkeypatch, tmp_path):
     seen = []
     monkeypatch.setattr(evaluation, "HELDOUT_EVIDENCE", tmp_path / "heldout")
+    monkeypatch.setattr(evaluation, "EVIDENCE", tmp_path / "week9")  # never the repo's, even when the code is wrong
     monkeypatch.setattr(evaluation.fault_runs, "_provenance", lambda command: {"rerun_command": command})
     monkeypatch.setattr(evaluation, "rehearse", lambda case, settings, folder, header: seen.append((case, folder)) or 0)
     assert evaluation.main(["rehearse", "read-permission-lost"]) == 0
     [(case, folder)] = seen
     assert case is evaluation.HELDOUT_CASES["read-permission-lost"] and folder.parent == tmp_path / "heldout"
+    assert not (tmp_path / "week9").exists()
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d{6}Z_rehearsal_read-permission-lost", folder.name)
 
 
