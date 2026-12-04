@@ -1627,4 +1627,8 @@ Each of CI's 10 mutation parts runs about 180 mutants, one at a time, each again
 - *Be ready to explain:* "Why not raise the limit?" Changing the agent after seeing held-out results would make them no longer held out. A change would have to come after, labeled as such, and be tested on every fault, old and new. That call is yours.
 - *The deploy log bug.* The runs' records could not say who removed each fault's cause: the deploy log on this Mac had older lines without the new log-level setting, so its reader refused the whole log. Klaxon's own tools never read that log in these runs. Fixed: an older line reads as info, what it ran.
 
-**Next.** Your call on the refused replies, and your label on the one diagnosis.
+**Your label** (typed at `make label`). You called the one diagnosis "partly", and its fix a fit. The rule had said it names the cause. Your label comes first, so 0 of 6 named the cause.
+- *Be ready to explain the gap.* The right answer says the READ permission was revoked, and the payments-api deploy is a decoy. The diagnosis said Kafka refused the ledger consumer, and that the tools cannot show why ("for example a changed or removed ACL or credential"). It called the payments-api deploy "probably a coincidence, but it is not ruled out".
+- *Brier 0.490.* The run said 0.7 confidence, and by your label it did not fully name the cause: (0.7 - 0) squared is 0.49.
+
+**Next.** Your call on the refused replies.
