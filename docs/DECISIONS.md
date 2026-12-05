@@ -1323,3 +1323,4 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
 - **"Yes, keep it"** (Aravind, 2026-12-04 UTC): the held-out result stands as the frozen agent gave it. By the rule, 1 of 6 named the cause; by the settled verdicts, his label first, 0 of 6. The five refused replies are reported beside it and never graded. The agent stays as frozen: nothing under `src/klaxon/agent/` changes for them.
 - **"Yes, push"** (Aravind, 2026-12-04 UTC): `main` fast-forwarded from `37aab4c` to `53deb49` and pushed.
 - **"Keep them all"** (Aravind, 2026-12-05 UTC): his review of the held-out faults' defaults, 1 to 25. All kept as written.
+- **"Yes, add it"** (Aravind, 2026-12-05 UTC): known gap 22 in STATUS. Kafka's logins bind only the services; the listeners with no login act as a super user, so gap 2 stays open.

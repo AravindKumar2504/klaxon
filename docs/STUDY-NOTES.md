@@ -1636,7 +1636,7 @@ Each of CI's 10 mutation parts runs about 180 mutants, one at a time, each again
 **Pushed** at your word ("Yes, push"): everything through your call (`53deb49`).
 
 **Your review** ("Keep them all", 2026-12-05). You kept all 25 defaults. Four to be ready to explain:
-- *1.* The logins bind only the services. Kafka's two listeners with no login, for its own tools and for this Mac, have full rights.
+- *1.* The logins bind only the services. Kafka's two listeners with no login, for its own tools and for this Mac, have full rights. Known gap 22 says so.
 - *7.* Fault 1 stops and starts the ledger consumer, because Kafka moves a group's offsets only while it is empty. It shows in the logs, as an operator's reset would.
 - *12.* No action fits either fault, so these runs test the diagnosis, not the approval gate.
 - *14.* The rubric said "names the cause" where you said "partly". It stayed as it was: a grader changed after the results would not be fair. Your label decides.
