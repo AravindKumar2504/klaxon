@@ -1646,3 +1646,27 @@ Each of CI's 10 mutation parts runs about 180 mutants, one at a time, each again
 - *14.* The rubric said "names the cause" where you said "partly". It stayed as it was: a grader changed after the results would not be fair. Your label decides.
 
 **Next.** The INFO packet reports these results and their limits.
+
+## The final project packet: the plan (2026-12-07)
+
+**Your three calls.** "Course folder only": the packet lives in your course fork, with a copy of Klaxon inside it. "Film a new live run": the demo is a new gated run of fault 1, filmed, with you approving and narrating. "Approve the plan": the ten documents, the rest and the schedule (STATUS, "The final project packet").
+
+**The ten documents, one line each** (the chapter's names, in its order):
+1. *brief*: the need, who owns it, who is affected, scope, what it is not for, what success looks like, when it would be inappropriate.
+2. *data-boundary*: every source and file, labeled public, synthetic, internal, personal or unknown, and how long each is kept.
+3. *action-surface-map*: what Klaxon can read, write and send, and the authority each needs.
+4. *plan*: the steps, what each depends on, the evidence on each edge, and the stop and refusal paths.
+5. *gates*: each human approval, tied to what the approver saw.
+6. *pre-mortem*: failures predicted before they happened. Yours of 2026-12-03 comes first.
+7. *evidence*: exact commands and what they showed, each labeled code inspection, fixture output, model output or human observation.
+8. *artifact*: how to run it from a fresh clone.
+9. *audit-note*: your predictions before a review, the review's findings with your verdict on each, the failed cases, and the Gap Account.
+10. *transfer-reflection*: what you will hand to an agent, what you will keep practicing, and ship, narrow, defer or stop.
+
+**The three devices.** *The gate*: the rules and tests written before the code. *The sign-off*: what you checked, how, what you did not check, what you do not claim, and whether you sign. *The driver's seat*: what Claude did, what you did, and why your part stays yours.
+
+**Be ready to explain.**
+- *The chapter wants the first six documents before the build. Yours were written in December. Is that honest?* Yes, because each says so. Each one says it was written up after the build, and cites the records dated before it: the October brief, each week's plan in DECISIONS with your words, the held-out hash of Nov 29, your prediction. The decisions came first; the write-up came later.
+- *Why film a new run, not the Dec 3 one?* The Dec 3 run was not filmed. The course asks to see the system running. A replay shows recorded replies, and `make gate-demo` is a simulation.
+- *What if the demo run fails?* It is kept and shown, like the held-out result. The agent is frozen, so nothing gets tuned to make the film look good. A failure on film, explained, is evidence too.
+- *Why does the brief list affected people when no real person is involved?* In this project, no one's money or data is real. The list says who would be affected if a team used it for real, so the scope and the risks are clear. It is labeled as never done.

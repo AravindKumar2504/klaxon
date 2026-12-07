@@ -17,6 +17,8 @@ Last updated: 2026-12-07 UTC. Weeks 1 to 8 are done, and so are week 9's five it
 2026-12-03 UTC (Thu Dec 3 in the evening, Boston time): INFO 7375's controlled failure, planned for Sat Dec 5, ran early at his word ("saved the file and did some more things, continue from there"), on `claude/controlled-failure`, cut from `main` at `051c5ff`. He typed his prediction and committed it first (`19d2f28`). Then one gated run on fault 1, with Docker on only for it: he approved the rollback, verification passed with the books still wrong, the repair proof planned their repair, he applied it, and the money check passed. Then the run's postmortem draft, at his word. At his word ("Push to main"), it went to `main` at 23:47 UTC (The controlled failure, near the end). On 2026-12-07 UTC he kept its five defaults ("Keep them all").
 2026-12-04 UTC (early Fri Dec 4, Boston time): the held-out faults began, as PLAN's row for Dec 6 to 13 asks, early. At his word ("Yes, tag it"), the agent was frozen: the tag `heldout-freeze` is on `6b8b031`. At his word ("Yes, open it"), his file was checked against the hash committed on 2026-11-29 and read. At his word ("Yes, each its own"), each service now logs in to Kafka as itself. Then his two faults were built offline, with their cases and rubric version 5, on `claude/nifty-bouman-23a787`, cut from `main` at `b3708f0`. At his word ("Yes, run them"), with Docker on only for them, both were rehearsed with no model, each on a fresh stack, and each showed what his file says (The held-out faults, at the end). Then, at his word ("Yes, run them"), the six live runs on his seat: by the rule, 1 of 6 named the cause, and the other 5 ended with no diagnosis, each one's last reply refused for its length by the frozen loop. At his word, `main` was fast-forwarded to `37aab4c` and pushed, and the tag `heldout-freeze` too. Then he labeled the one diagnosis: "partly", and its fix fits. So by the settled verdicts, his label first, 0 of 6 named the cause. At his word ("Yes, keep it"), that result stands as the frozen agent gave it, with the refused replies reported beside it and never graded. At his word ("Yes, push"), `main` was fast-forwarded to `53deb49` and pushed. Docker is off. On 2026-12-05 UTC he reviewed the 25 defaults and kept them all ("Keep them all").
 
+2026-12-07 UTC (Sun Dec 6 in the evening, Boston time): INFO 7375's final project packet was planned, early, as PLAN's row for Dec 13 to 20 asks. At his word ("Course folder only", 2026-12-05 UTC), it lives only in his fork of the course repo, with a copy of Klaxon in it. At his word ("Film a new live run"), the demo films one new live gated run of fault 1. At his word ("Approve the plan"), the plan stands as it was shown to him. The course branch `final-project` was cut from the course's `upstream/main` at `85d12156`, and the first document, the brief, was drafted there for his review. Nothing is committed or pushed (The final project packet, at the end).
+
 The week 1 commit IDs quoted below were written before the one-time history rewrite of 2026-10-11; `docs/HISTORY.md` maps each one to its current ID.
 
 ## Done
@@ -518,6 +520,7 @@ Aravind's decision of 2026-10-11, built as he decided it, on the branch `week-2-
 ## Needs Aravind
 
 **Now (the plan to Dec 20):**
+- INFO's final project packet (PLAN: Sun Dec 13 to Sun Dec 20; planned 2026-12-07 UTC, at your word: "Approve the plan"; The final project packet, at the end). Next from you: (a) ~~your rough notes for the brief's sections 1 and 5: the need, and what Klaxon is not for (a few lines each)~~ Done 2026-12-07 UTC: your notes, organized into both sections, with a table under section 5 of what holds each rule in code (your raw notes are kept word for word outside the repo); (b) ~~your review of the brief's draft, `fall-2026/aravind-s/final-project/brief.md` in the course worktree (`~/Documents/03-School/info7375/final-project-course-worktree`)~~ Done 2026-12-07 UTC: you read sections 1 to 7 and asked for no changes ("Keep the safety rules and their limitations in Section 5"), and kept the plan's five defaults ("All five defaults are approved"); (c) the day for the demo, Dec 10 to 12; (d) who the stranger is. ~~Then the brief's commit, at your word.~~ Done 2026-12-07 UTC, at your word ("You can proceed with the next step"). Before the freeze on Dec 18: where the video's link points, and a license for Klaxon or none.
 - INFO's controlled failure (planned for Sat Dec 5; run 2026-12-03 UTC, at your word; The controlled failure, near the end). ~~Yours: your prediction first, your approval and your repair.~~ Done 2026-12-03 UTC: you typed and committed your prediction (`19d2f28`), approved r-14a9 and applied p-c894, and the money check passed. Next from you: (a) ~~your review of its five defaults (`DECISIONS.md`, 2026-12-03, the controlled failure)~~ Done 2026-12-07 UTC: you kept all five ("Keep them all"); (b) ~~the commit of the run's evidence and these docs~~ Done 2026-12-03 UTC, at your word: `c1f5e27` (the evidence) and `e86e312` (the docs). ~~Then the push, at your word.~~ Done 2026-12-03 UTC, at your word ("Push to main"). Later, with the packet (Dec 13 to 20): the audit note and its Gap Account, and footage for the demo (this run was not filmed).
 - The deploys tool fix (built 2026-12-03 UTC, offline, on `claude/deploys-tool-fix`; The held-out faults, at the end). ~~Yours: review it (about 15 minutes: the diff, and its five defaults in `DECISIONS.md`, 2026-12-03).~~ Done 2026-12-03 UTC: you accepted the five defaults ("accept the five defaults"). ~~Then OK one of two checks on the stack.~~ Done 2026-12-03 UTC, at your word ("Yes, run it"): its stack test passed, 8 of 8, and on the stack the tool's answer matched `main`'s. ~~Then the merge into `main`, at your word.~~ Done 2026-12-03 UTC, at your word ("Push; merge on pass"): CI's full run passed ([run 47018820861](https://github.com/AravindKumar2504/klaxon/actions/runs/47018820861)), and `main` has the fix.
 - CI's time limit for each mutation part, 180 to 240 minutes (2026-12-03 UTC, at your word: "Yes, raise it"; The held-out faults, at the end). ~~Yours: the push to `main`, before the next full run.~~ Done 2026-12-03 UTC, at your word ("Push to main"). It first counts at the next full run.
@@ -1192,3 +1195,60 @@ PLAN's row for these dates: the deploys tool's leak fixed, the agent frozen and 
 - The report with his label: `.venv/bin/python -m klaxon.evaluation report evidence/heldout/2026-12-04T104246Z_suite_claude-opus-5-5 --write evidence/heldout`, into `evidence/heldout/report.md` and `.json`. The suite's own report stays as the run wrote it.
 
 **His review (2026-12-05 UTC).** He read the 25 defaults (`DECISIONS.md`, 2026-12-04), four of them flagged for a closer look, and kept them all ("Keep them all"). The four: 1, the no-login listeners act as a super user, so Kafka's ACLs bind only the services; 7, fault 1's stop and start of the ledger consumer shows in its logs, as an operator's reset would; 12, no action fits either fault, so these runs test the diagnosis and not the gate; 14, rubric version 5 said "names the cause" where his label said "partly", and it stays as it was, since a grader changed after the results would not be fair. At his word ("Yes, add it"), the first is now known gap 22.
+
+## The final project packet (PLAN: Sun Dec 13 to Sun Dec 20; planned 2026-12-07 UTC)
+
+PLAN's row for these dates: INFO's ten-document packet, the stranger run, the 5-minute demo in his own voice, Frictional, and the GitHub posting. It was planned early.
+
+**His three calls.**
+- "Course folder only" (2026-12-05 23:39 UTC): the packet lives only in his fork of the course repo, with a copy of Klaxon in it. Klaxon's repo gets no packet files. It still gets fixes to Klaxon that the work finds, each at his word: first, the stale heading at README.md:84, which says the repair proof has not run in a live gated run (it ran on 2026-12-03).
+- "Film a new live run" (2026-12-07 01:17 UTC): the demo films one new live gated run of fault 1, on a day from Dec 10 to 12 (The demo, below).
+- "Approve the plan" (2026-12-07 01:22 UTC): the plan below, as it was shown to him.
+
+**Where it lives.** His fork of the course repo, branch `final-project`, cut from the course's `upstream/main` at `85d12156` with no tracking branch, in the worktree `~/Documents/03-School/info7375/final-project-course-worktree`. The folder `fall-2026/aravind-s/final-project/` will hold README.md, the ten documents, STRANGER-RUN.md, SOURCES.md and FRICTIONAL.md, and in `klaxon/`, Klaxon's tracked files at a freeze tag (`git archive`: no caches, `.venv` or mp4; about 78 MB today, most of it evidence). The ten documents are named as the course's validator expects (`lessons/15-supervised-capstone/code/main.py`): `brief.md`, `data-boundary.md`, `action-surface-map.md`, `plan.md`, `gates.md`, `pre-mortem.md`, `evidence.md`, `artifact.md`, `audit-note.md`, `transfer-reflection.md`.
+
+**How the documents are written.** In December, after the build. Each cites the dated records from before it: the October pitch's brief (2026-10-09), each week's plan in DECISIONS with his words, the held-out hash (2026-11-29) and his prediction (`19d2f28`). The gate device is answered that way: his decisions came first, and Claude Code wrote the code and the tests to fit them. His parts come from his rough notes, given once and organized, with the file saying so.
+
+| Document | His part | Drafted from the record |
+|---|---|---|
+| brief | rough notes on the need and on what Klaxon is not for | the rest: owner and authority, who is affected, scope, success, when it would be inappropriate |
+| data-boundary | confirm each label | the inventory: `compose.yaml` and the seed data, the model recordings, `~/.klaxon/deploys.jsonl`, his seat's login, his held-out file (outside the repo, path never written), the privacy scans |
+| action-surface-map | review | all of it, from `tools.py`, `catalog.py`, `gate.py`, `actions.py`, the read-only database role and kind's rollback account |
+| plan | review | all of it, from `loop.py`'s limits and exits, and the 2026-12-03 run's `trace.jsonl`, `gate.jsonl` and `repair-plan.json` |
+| gates | review | all of it: `gate.jsonl` (`damage_shown`), `make repair-apply`, `make label`, week 4's 3 expired requests, his words on each push and live run |
+| pre-mortem | the first entry is his prediction (`19d2f28`), quoted as he typed it | the other entries, each dated to when it was first predicted |
+| evidence | review | the commands, rerun and labeled by kind; the 8 development cases, the deliberate failure cases (false alarm, missing deploys, the 4 attacks, his decoy), the 6 held-out runs, and the limits |
+| artifact | review | the fresh-clone commands with file:line pointers; a clean-clone test, labeled as the assistant's; the stranger run |
+| audit-note | 3 predicted findings before the review; his verdict on each finding; the Gap Account items only he knows; sign or withhold | the casebook entry for 2026-12-03; every failed run on record; one read-only review by a fresh Claude Code session, saved with its date and model; a claim-to-evidence table |
+| transfer-reflection | rough notes; the criteria and their weights; the ship, narrow, defer or stop decision | the four-option comparison (Memo A, labeled as the assistant's); his notes organized (Memo B) |
+
+**The rest.**
+- README.md: what it is, the language, the toolchain, the exact commands, what ran and what did not; what changed since the October pitch; where each required part lives.
+- STRANGER-RUN.md: a classmate, a friend or a TA he finds runs it from the README on a clean machine. If nobody can, he runs a clean clone himself, and the file says so.
+- SOURCES.md: what he used, what he wrote, what Claude contributed, third-party licenses. Klaxon has no license today.
+- FRICTIONAL.md: his rough notes each working day, one entry per episode, each with a commit or file link; days written later are marked so.
+- His sign-off checks, in his terminal (about 20 minutes): `make test`, two replays and one break attempt he chooses.
+- The posting: the zip checked to equal the folder file for file; the mp4 beside the zip on Canvas; the Canvas comment with the folder link, the final commit hash, and the recording's link, filename and SHA-256. Before it: the Canvas announcements, and the course CI (Python 3.11 to 3.13) with the copy of Klaxon in the folder.
+
+**The demo** (his call: "Film a new live run").
+- One new live gated run of fault 1 (duplicate-delivery), on a day from Dec 10 to 12, about an hour, with Docker on only for it. First, a shot list that fits 5 minutes, and a checklist.
+- He records it (Cmd+Shift+5, the mic on), starts the run as on 2026-12-03 (`python -m klaxon.fault_runs run duplicate-delivery --steps 10 --tool-calls 8`, into a folder of its own), approves at `make approve`, applies the repair with `make repair-apply`, runs `make check`, and narrates as himself. It also shows where the loop, the tools and the gate live (`loop.py`, `make tools`, `gate.py`).
+- The cut takes out only the waits; his words stay as he said them. The run is labeled as the demo run, with its date; the controlled failure stays the run of 2026-12-03. The agent stays frozen. Every run that day is kept and reported, a failed one too; a retake re-records the voice, not the run.
+- The mp4 stays out of GitHub.
+
+**Schedule** (Boston dates; light on Dec 6, 8, 9 and 13).
+
+| Dates | Work |
+|---|---|
+| Dec 6 | the plan approved; the brief drafted for his review; his rough notes for it |
+| Dec 7 to 10 | documents 2 to 8; the clean-clone test |
+| Dec 10 to 12 | the demo session, about an hour |
+| Dec 14 to 15 | the stranger run and the README fixes; his 3 predictions, then the review, his verdicts, the Gap Account |
+| Dec 16 to 17 | reflection, decision, sign-off checks, Frictional, SOURCES |
+| Dec 18 | links checked, `validate_packet`, the contradiction pass, the Canvas announcements, the freeze tag, the copy, the zip |
+| Dec 19 | push and PR at his word; his Canvas upload |
+| Dec 20 | spare; due 11:59 PM ET |
+
+**His calls later:** where the video's link points (Canvas, or an unlisted link); a license for Klaxon, or none; who the stranger is.
+
+**The brief, drafted (2026-12-07 UTC).** `fall-2026/aravind-s/final-project/brief.md` in the course worktree, not committed. Sections 2, 3, 4, 6 and 7 were drafted from the record: owner and authority, who is affected, scope, success with the conditions that make a result unacceptable, and when Klaxon would be inappropriate. Sections 1 and 5, the need and what Klaxon is not for, wait for his rough notes; each quotes the October brief. Each of its 18 link targets in Klaxon exists on this branch. The links point into `klaxon/`, the copy made at the freeze, and get opened again then.
