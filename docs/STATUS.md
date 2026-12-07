@@ -1231,7 +1231,7 @@ PLAN's row for these dates: INFO's ten-document packet, the stranger run, the 5-
 - The posting: the zip checked to equal the folder file for file; the mp4 beside the zip on Canvas; the Canvas comment with the folder link, the final commit hash, and the recording's link, filename and SHA-256. Before it: the Canvas announcements, and the course CI (Python 3.11 to 3.13) with the copy of Klaxon in the folder.
 
 **The demo** (his call: "Film a new live run").
-- One new live gated run of fault 1 (duplicate-delivery), on a day from Dec 10 to 12, about an hour, with Docker on only for it. First, a shot list that fits 5 minutes, and a checklist.
+- One new live gated run of fault 1 (duplicate-delivery), with Docker on only for it. It ran early, on 2026-12-07 UTC, at his word ("The demo run", below). First, a shot list that fits 5 minutes, and a checklist.
 - He records it (Cmd+Shift+5, the mic on), starts the run as on 2026-12-03 (`python -m klaxon.fault_runs run duplicate-delivery --steps 10 --tool-calls 8`, into a folder of its own), approves at `make approve`, applies the repair with `make repair-apply`, runs `make check`, and narrates as himself. It also shows where the loop, the tools and the gate live (`loop.py`, `make tools`, `gate.py`).
 - The cut takes out only the waits; his words stay as he said them. The run is labeled as the demo run, with its date; the controlled failure stays the run of 2026-12-03. The agent stays frozen. Every run that day is kept and reported, a failed one too; a retake re-records the voice, not the run.
 - The mp4 stays out of GitHub.
@@ -1242,7 +1242,7 @@ PLAN's row for these dates: INFO's ten-document packet, the stranger run, the 5-
 |---|---|
 | Dec 6 | the plan approved; the brief drafted for his review; his rough notes for it |
 | Dec 7 to 10 | documents 2 to 8; the clean-clone test |
-| Dec 10 to 12 | the demo session, about an hour |
+| Dec 10 to 12 | the demo's voiceover and cut (the run itself was done on Dec 7) |
 | Dec 14 to 15 | the stranger run and the README fixes; his 3 predictions, then the review, his verdicts, the Gap Account |
 | Dec 16 to 17 | reflection, decision, sign-off checks, Frictional, SOURCES |
 | Dec 18 | links checked, `validate_packet`, the contradiction pass, the Canvas announcements, the freeze tag, the copy, the zip |
@@ -1252,3 +1252,26 @@ PLAN's row for these dates: INFO's ten-document packet, the stranger run, the 5-
 **His calls later:** where the video's link points (Canvas, or an unlisted link); a license for Klaxon, or none; who the stranger is.
 
 **The brief, drafted (2026-12-07 UTC).** `fall-2026/aravind-s/final-project/brief.md` in the course worktree, not committed. Sections 2, 3, 4, 6 and 7 were drafted from the record: owner and authority, who is affected, scope, success with the conditions that make a result unacceptable, and when Klaxon would be inappropriate. Sections 1 and 5, the need and what Klaxon is not for, wait for his rough notes; each quotes the October brief. Each of its 18 link targets in Klaxon exists on this branch. The links point into `klaxon/`, the copy made at the freeze, and get opened again then.
+
+**The demo run (2026-12-07 UTC, Mon Dec 7 in the evening, Boston time).** It ran early, at his word ("can w enot do it now?"). Evidence: `evidence/demo/`.
+
+- **His prediction, first.** He typed it in his own terminal and committed it himself: `75ec1f7`, "Record demo run prediction", at 22:56:52 UTC. In `evidence/demo/prediction.md`, six parts: the failure he expected, its cause, its symptoms, the independent check, the recovery, and what he expected to be the same as on 2026-12-03 or different.
+- **The stack.** `docker desktop start`, `make reset`, `make up`: every service healthy.
+- **A first start, interrupted.** `evidence/demo/2026-12-07T225909Z_gated-run_duplicate-delivery`, from 22:59:09 UTC. Its terminal tab was closed while it started, before any fault and before any model call. Its record says "Stopped: interrupted". Kept, as every run that day is.
+- **The run**, in the app's Terminal panel from 23:01:02 UTC, as on 2026-12-03: `caffeinate -i .venv/bin/python -u -m klaxon.fault_runs run duplicate-delivery --steps 10 --tool-calls 8 --evidence-dir evidence/demo`. Its folder: `evidence/demo/2026-12-07T230102Z_gated-run_duplicate-delivery/`. Its record names `75ec1f7` as its commit, with clean code.
+  - The fault went in at 23:02:21 (deploy 331, `LEDGER_HANDLER=naive`). The alert `MoneyCheckFailed` fired at 23:02:36: `posted_exactly_once` 2 findings, `matches_provider` 3, the ledger $278.88 ahead of the provider.
+  - The plain loop, on Opus 5.5 (`claude-opus-5-5`) through Claude Code on his seat, diagnosed in 5 steps and 24.6 s, citing 4 tool calls (c1 to c4), at confidence 0.82. It named the ledger consumer's deploy with `LEDGER_HANDLER=naive`, and asked to roll it back. By the rule (rubric v5): names the cause, and the fix fits the remedy. 5 calls, $0.20 by Claude Code's estimate at API prices (the seat is not billed per call).
+  - Request r-968a at 23:03:02, open for 10 minutes. The damage at the request: 5 events counted more than once, the books $293.81 ahead.
+  - He ran `make approve` in the app's Terminal panel. The screen showed 5 min 49 s left, and the damage clock's latest reading, from 23:07:01: 46 events counted more than once ($3,056.70), the books $2,791.42 ahead. He approved at 23:07:23, typed at a terminal. The clock saved 17 readings (`damage-clock.jsonl`).
+  - The rollback, deploy 332 (`LEDGER_HANDLER=idempotent`), at 23:07:25. The damage at the action: 49 events counted more than once, the books $2,952.91 ahead.
+  - Verification by code: passed. Healthy, and the cause removed. The money not right: the later check, at 23:08:25, found the same 49 events and $2,952.91.
+  - Then the repair proof: plan p-616a (`repair-plan.json`). It reverses 51 postings, $3,218.19 (two events had been booked three times), and each event keeps its first posting. On a copy of the ledger, invariants 1 to 3 passed. Nothing was written.
+  - The clearing found the good settings running, and changed nothing. "Stopped: the loop stopped: diagnosed".
+- **His repair**, after the run ended: `make repair-apply RUN=<the run's folder>`, in the app's Terminal panel. He typed p-616a; applied at 23:10:43 UTC. One transaction, as `ledger_writer`: 958 booked events given their missing `processed_events` row; the 51 postings reversed, as new postings #1874 to #1924; invariants 1 to 3 passed; committed. Saved as `repair-applied.json`.
+- **The money check after it** (`make check`, cutoff 23:10:49 UTC): passed, all 5 invariants, exit 0. All 1,822 provider events posted exactly once; debits and credits $103,492.25 each; the ledger and the provider both at $85,497.21; all 1,667 payments and 155 refunds agree with the provider. Saved as `evidence/demo/money-check-after-repair.txt`, and as `.json` from `python -m klaxon.checks.live --json`, exit 0.
+- Then `make down`, and Docker stopped (23:11:43 UTC).
+- **Offline, after.** `make replay-run RUN=<the run's folder>`: "Reproduced: the same prompts, replies, decisions, tool results and stop as the recorded run." A scan of the new files found no home path, Mac user name, email address or key.
+- **Filmed.** He screen-recorded it with no sound (Cmd+Shift+5), from 23:00:41 UTC, 12 min 11 s, 1922 by 1108: the whole run, his approval, his repair and the money check. The raw file stays on his Mac, out of GitHub. The voice will be a disclosed AI voice (Kokoro), at his word ("AI voice, disclosed"), over a script drafted from this run's record and checked by him. The cut will take out only the waits.
+- Committed at his word ("Yes, commit"); not pushed.
+- **Next:** the script and the cut; the mp4's filename and SHA-256 for the packet.
+
