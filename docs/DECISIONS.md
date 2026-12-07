@@ -1282,6 +1282,8 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
   3. His repair waited until the run had ended, so the run's own record shows the books as the rollback left them. The plan is found again inside the repair's transaction either way.
   4. The money check after his repair (`make check`), saved beside the run as `money-check-after-repair.txt`, with its command and time, and as `money-check-after-repair.json` (`python -m klaxon.checks.live --json`, a second later).
   5. Docker stopped once that check passed: the replay and the postmortem draft need no stack.
+- **"Push to main"** (Aravind, 2026-12-03 UTC): `main` fast-forwarded from `051c5ff` to `120d327` and pushed, at 23:47 UTC.
+- **"Keep them all"** (Aravind, 2026-12-07 UTC): his review of the controlled failure's defaults, 1 to 5. All kept as written.
 
 ## 2026-12-04 (the held-out faults: the freeze, his file, the build)
 
