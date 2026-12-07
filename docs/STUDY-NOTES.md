@@ -1670,3 +1670,10 @@ Each of CI's 10 mutation parts runs about 180 mutants, one at a time, each again
 - *Why film a new run, not the Dec 3 one?* The Dec 3 run was not filmed. The course asks to see the system running. A replay shows recorded replies, and `make gate-demo` is a simulation.
 - *What if the demo run fails?* It is kept and shown, like the held-out result. The agent is frozen, so nothing gets tuned to make the film look good. A failure on film, explained, is evidence too.
 - *Why does the brief list affected people when no real person is involved?* In this project, no one's money or data is real. The list says who would be affected if a team used it for real, so the scope and the risks are clear. It is labeled as never done.
+
+**The demo run (Dec 7).** Your prediction came first (`75ec1f7`), and it held: the naive handler, a rollback first, then a repair you approve, then all five checks passing. Only the numbers differed from Dec 3.
+- *Why did the damage keep growing after the alert?* The bad handler was still running while the request waited. 5 events were counted twice at the request, 49 at the rollback. That is what the damage clock shows you at `make approve`: waiting costs money.
+- *Why 51 reversals for 49 events?* Two events were booked three times, so each needed two reversals. Each event keeps its first posting.
+- *Why didn't the rollback fix the books?* A rollback stops new damage; it does not undo what was booked. Verification says so, and the repair plan is a separate step that only you apply.
+- *Why an AI voice when the course says "Narrate as yourself"?* Your call, made knowing that line. The voice is disclosed, and the script is checked by you against the run's record. The run, the approval and the repair on screen are yours.
+
