@@ -1672,8 +1672,14 @@ Each of CI's 10 mutation parts runs about 180 mutants, one at a time, each again
 - *Why does the brief list affected people when no real person is involved?* In this project, no one's money or data is real. The list says who would be affected if a team used it for real, so the scope and the risks are clear. It is labeled as never done.
 
 **The demo run (Dec 7).** Your prediction came first (`75ec1f7`), and it held: the naive handler, a rollback first, then a repair you approve, then all five checks passing. Only the numbers differed from Dec 3.
-- *Why did the damage keep growing after the alert?* The bad handler was still running while the request waited. 5 events were counted twice at the request, 49 at the rollback. That is what the damage clock shows you at `make approve`: waiting costs money.
+- *Why did the damage keep growing after the alert?* The bad handler was still running while the request waited. 5 events were counted more than once at the request, 49 at the rollback. That is what the damage clock shows you at `make approve`: waiting costs money.
 - *Why 51 reversals for 49 events?* Two events were booked three times, so each needed two reversals. Each event keeps its first posting.
 - *Why didn't the rollback fix the books?* A rollback stops new damage; it does not undo what was booked. Verification says so, and the repair plan is a separate step that only you apply.
 - *Why an AI voice when the course says "Narrate as yourself"?* Your call, made knowing that line. The voice is disclosed, and the script is checked by you against the run's record. The run, the approval and the repair on screen are yours.
 
+**The demo film (Dec 7).** v2, 4:02, at your word ("Use v2"). Be ready to explain the lines the second review corrected.
+- *Why "two faults, in six runs", not "six faults"?* The held-out set was 2 faults (offset-advanced and read-permission-lost), 3 seeds each. The rule said 1 of the 6 runs named the cause. Your one label on that run said "partly". The other 5 runs gave no diagnosis.
+- *What does `make replay-run` prove?* That the model's part of the run replays exactly from the saved replies: the same prompts, replies, decisions, tool results and stop. It does not replay the gate, the rollback, the repair or the money check. Those acted on the live stack, and their records are in the run's folder.
+- *Why does the repair reverse $3,218.19 when the books were $2,952.91 ahead?* $3,218.19 is the total of the 51 postings reversed: 47 payments ($3,085.55) and 4 refunds ($132.64). The doubled refunds had pulled the books the other way, so the net error was $3,085.55 minus $132.64, which is $2,952.91.
+- *Why does the approval beat give no time for the deploy?* The model quoted 23:02:19, the container's start time from `recent_deploys`. The deploy log says 23:02:21. Same deploy, two clocks. The film keeps the deploy log's time, in B04.
+- *Why change lines you had already approved?* The second review checked every claim against the record and found ten that were wrong or stronger than the evidence. The grading asks for claims no stronger than the evidence.

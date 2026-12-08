@@ -1347,3 +1347,26 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
   7. The run used this worktree's code with the main checkout's `.venv` (a link, kept out of git through the repo's local exclude file) and `PYTHONPATH` set to this worktree's `src`, so the run's record names this branch's commit. The packages are the same ones.
   8. `make check`'s output after the repair was saved with `tee`, and its exit code was captured this time (0).
 
+## 2026-12-08 (the demo film)
+
+- **"do a review of the film onc emore thoroguhl;y and let me check"** (Aravind, 2026-12-08 UTC, Mon Dec 7 at night, Boston time): a second review of the review cut (3:53). It found 24 problems. v2 fixed them in a separate build; the review cut stayed unchanged (STATUS, "The demo run", The film).
+- **"Use v2"** (Aravind, 2026-12-08 UTC): v2 is the final cut, `klaxon-demo-2026-12-07.mp4`, 4:02, SHA-256 `4f960fcb4be49c6d3dcd8d9dec1957b53e938033bb9bd03e3ddcf1f4bf0b0c84`. With it he took ten corrections to the script he had approved ("Yes, voice it"):
+  1. B11: "On six faults it had never seen" became "On two faults it had never seen, in six runs": 6 runs on 2 faults, 3 seeds each (`evidence/heldout/report.md`).
+  2. B11: "by my own labels, not once" became "by my own label, only partly": his one label said "partly", and the other 5 runs had no diagnosis.
+  3. B12: "the run replays offline exactly" became "the model's part of the run replays offline, step for step": the replay checks the prompts, replies, decisions, tool results and stop, not the gate, rollback, repair or money check.
+  4. B07: "the deploy at 23:02:19" became "the recent deploy": 23:02:19 is the container's start time, as the model quoted it; the deploy log and B04 say 23:02:21.
+  5. B07: "events counted twice grew from 5 to 46" became "events counted more than once grew from 5 to 46 on this screen": 46 was the screen's latest reading; the record reached 48 before the approval.
+  6. B08: "49 events are counted twice" became "49 events are counted more than once": two were booked three times.
+  7. B03: his prediction, in his own words from `evidence/demo/prediction.md`. "A rollback would stop new damage" was not in it.
+  8. B04: "Every service still looks healthy" became "No metric alert fires. By latency, errors and lag, the system still looks healthy": at 23:02:36 only those rules were read, not container health.
+  9. B06: "only from a real terminal" became "only from a terminal, never from a pipe": a pseudo-terminal also works (`gate.py`, the module's docstring).
+  10. B01 and the cards: "from this run's saved record" became "from this run's saved record and the repo": the code and the held-out numbers come from the repo.
+- **Defaults he took with v2:**
+  9. The cards say what they leave out: the tools panel is a list labeled "(make tools lists them)", not a copy of terminal output, and each code excerpt marks its cuts with "...".
+  10. Each crop stops on a blank pixel row, so no line is cut and no shell prompt shows. ffmpeg had rounded odd crop sizes down on this video's format.
+  11. The voice's spellings, so Kokoro says the words right: "AI", "ids", "idem-potent", "re-plays".
+  12. Captions of 84 characters or fewer, timed by the spoken words and moved to the voice's pauses (within 1.0 s). The end card holds 2 s after the last word.
+
+## 2026-12-08 (the push)
+
+- **"We push something today. I need to have some contribution on my GitHub for today."** (Aravind, 2026-12-08 UTC, Mon Dec 7 at night, Boston time), then his pick, "Commit and push main": main moved by fast-forward from `ed97276` to the commit that adds this line. It carries the packet's plan, his prediction, the demo run's evidence and the film's docs. Before the push, a scan of everything in it found no `/Users/` path, Mac user name, email address or key; `make lint` passed; and the tests passed: "4349 passed, 2 skipped, 117 deselected, 10 xfailed in 46.72s" (`PYTHONPATH=src .venv/bin/python -m pytest -q`, because this worktree's `.venv` is a link to the main checkout's, which holds another branch).
