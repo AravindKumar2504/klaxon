@@ -9,7 +9,7 @@ Newest at the bottom. Every decision here is Aravind's. Each entry: date, decisi
 - **Rejected alternatives** (Aravind, on the research in `RESEARCH.md`): "Faultline" PyPI breaking-change prover (too niche), payment-exceptions agent (fewer infra skills), least-privilege for agents (research-hard), agent fault injection (already taken).
 - **Model choice for building** (Aravind): `opusplan` by default; full Opus for design, hard debugging, safety code, eval design, milestone reviews. Klaxon's own runtime model for bulk evals: Sonnet or Haiku, with a smaller Opus comparison.
 - **Defaults (Aravind):** keep the name Klaxon despite a UK incident-notification product with the same name; synthetic (Kokoro) narration for the pitch film, disclosed on screen; code stays on his Mac until he approves a public push.
-- **Shared memory across folders** (Aravind approved): `autoMemoryDirectory` in `~/.claude/settings.json` points every session at the memory folder under `~/.claude/projects/-Users-aravinds-Downloads/memory`.
+- **Shared memory across folders** (Aravind approved): `autoMemoryDirectory` in `~/.claude/settings.json` points every session at one shared memory folder under `~/.claude/projects/`.
 - **Repo location**: `~/Documents/03-School/klaxon`, git identity = his GitHub noreply email, no Claude co-author trailer (his standing preference).
 
 ## 2026-10-09 (pitch-weekend session, evening)
@@ -1370,3 +1370,7 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
 ## 2026-12-08 (the push)
 
 - **"We push something today. I need to have some contribution on my GitHub for today."** (Aravind, 2026-12-08 UTC, Mon Dec 7 at night, Boston time), then his pick, "Commit and push main": main moved by fast-forward from `ed97276` to the commit that adds this line. It carries the packet's plan, his prediction, the demo run's evidence and the film's docs. Before the push, a scan of everything in it found no `/Users/` path, Mac user name, email address or key; `make lint` passed; and the tests passed: "4349 passed, 2 skipped, 117 deselected, 10 xfailed in 46.72s" (`PYTHONPATH=src .venv/bin/python -m pytest -q`, because this worktree's `.venv` is a link to the main checkout's, which holds another branch).
+
+## 2026-12-08 (a local path taken out)
+
+- **"Yes, fix and push"** (Aravind, 2026-12-08 UTC): line 12 named the shared memory folder by its full local path, which holds the Mac user name. It now says "one shared memory folder under `~/.claude/projects/`". The final project packet's privacy scan of `06f95af` found it. The line had been public since the first commit, `2a793e5` (2026-10-09). It is written in Claude Code's dashed folder form, which a search for `/Users/` does not match: the privacy pass of 2026-10-11 missed it (line 56), and the scan before the 2026-12-08 push covered only what that push added. Old commits keep the line.
