@@ -1374,3 +1374,7 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
 ## 2026-12-08 (a local path taken out)
 
 - **"Yes, fix and push"** (Aravind, 2026-12-08 UTC): line 12 named the shared memory folder by its full local path, which holds the Mac user name. It now says "one shared memory folder under `~/.claude/projects/`". The final project packet's privacy scan of `06f95af` found it. The line had been public since the first commit, `2a793e5` (2026-10-09). It is written in Claude Code's dashed folder form, which a search for `/Users/` does not match: the privacy pass of 2026-10-11 missed it (line 56), and the scan before the 2026-12-08 push covered only what that push added. Old commits keep the line.
+
+## 2026-12-08 (the README's five fixes)
+
+- **"Yes, apply and push"** (Aravind, 2026-12-08 UTC): five README fixes for a stranger's first run, found while drafting the final project packet. A clone line. `python3.12` named, as `make venv` calls it. How a live call finds Claude Code, and that it needs the runner's own Claude subscription. One stack per Mac: `compose.yaml` names it `klaxon`, so `make reset` in one checkout deletes its data for all. And the repair proof's heading, which said it had not run in a live gated run: it ran on 2026-12-03 and 2026-12-07. Not in this change: line 11 names Sonnet for week 5 only, and week 6 had six live Sonnet runs too.
