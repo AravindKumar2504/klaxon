@@ -81,11 +81,12 @@ client -> payments API -> fake provider (charges; keeps its own books)
 - `make eval LOOPS=plain,langgraph,multi`: for each case and seed, the loops in turn. The report sets the loops side by side by each run's settled verdict: Aravind's label where he gave one, else the rule's where the judge agrees. `make eval-stats` adds agreement with his labels (kappa, with bootstrap intervals), Wilson intervals, pass^3 and calibration. [docs/ERROR-ANALYSIS.md](docs/ERROR-ANALYSIS.md) has a line for every run that missed.
 - `src/klaxon/openhands_task.py`, `experiments/openhands/`: for CSYE 7374 only, OpenHands' own agent on a local model, in its sandbox, reading what Klaxon's tools answered at fault 1's alert. It is not a Claude run.
 
-### The repair proof and the damage clock (week 9, built and tested; not yet in a live gated run)
+### The repair proof and the damage clock (week 9; in live gated runs since 2026-12-03)
 
 - `src/klaxon/checks/repair.py`, `verify.py`: after an approved rollback, when verification passes and its later money check still finds events counted more than once, code (never the model) plans their reversal from that check, proves it on a copy of the ledger (invariants 1 to 3 pass on the copy), and writes nothing. The plan, or why there is none, is saved in the run's folder and said in verification's report. Any other damage stays a person's to repair.
 - `src/klaxon/money_repair.py` (`make repair-apply`, `make repair-undo`): a person applies a proven plan by typing its id in their own terminal. One transaction, as `ledger_writer` (it adds rows and never changes or deletes one): the double postings are found again and any difference refuses, `processed_events` gets the rows the naive handler never wrote, each posting is reversed, and it commits only if invariants 1 to 3 pass. Its undo posts each reversed posting again. Every step is logged. Its stack test passes on PostgreSQL.
 - `src/klaxon/checks/damage_clock.py`, `gate.py`: while a request waits, code reads the money every 15 s into the run's folder, and `make approve` shows it under the request: the damage at the request, the latest, and its growth a minute. The reading shown goes in the log line of the decision; the request does not change. The model sees none of it.
+- In two live gated runs, on 2026-12-03 UTC (`evidence/week9/controlled-failure/`) and 2026-12-07 UTC (`evidence/demo/`): the damage clock read the money while the request waited, Aravind approved the rollback, code proved a repair plan, he applied it with `make repair-apply`, and the money check passed.
 
 ### The injection pass (week 9)
 
@@ -99,7 +100,15 @@ client -> payments API -> fake provider (charges; keeps its own books)
 
 ## Running it
 
-Needs Python 3.12 and Docker Desktop (open it first; it does not start at login on this Mac).
+Needs Python 3.12, on the PATH as `python3.12` (`make venv` calls it by that name), and Docker Desktop (open it first; it does not start at login on this Mac).
+
+```bash
+git clone https://github.com/AravindKumar2504/klaxon.git
+```
+
+```bash
+cd klaxon
+```
 
 ```bash
 make venv
@@ -116,6 +125,10 @@ make up
 ```bash
 make check
 ```
+
+Every checkout on one Mac drives the same stack: `compose.yaml` names it `klaxon` and gives it fixed ports on 127.0.0.1 (listed at its top). The deploy logs in `~/.klaxon/` are shared too. So `make reset` in one checkout deletes the stack's data for all of them.
+
+The seven live commands, `make claude-check`, `investigate`, `investigate-fault`, `eval`, `judge`, `calibrate` and `postmortem`, need Claude Code, signed in with your own Claude subscription. Klaxon passes no API key, and refuses a call made with one. It runs `KLAXON_CLAUDE_BIN` if set, else `claude` on the PATH, else the newest copy the Claude desktop app keeps. Run that copy's `auth status` to see its sign-in, and `auth login --claudeai` to sign in. Where a command below says "on Aravind's seat", it runs on yours, and "needs his OK" means your call. Each call's recording, saved in `evidence/`, keeps details of your sign-in, such as when its credential expires. No other command calls Claude, and `KLAXON_NO_LIVE_MODEL=1` refuses every call to it.
 
 `make help` lists everything. The main ones:
 
