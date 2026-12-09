@@ -1378,3 +1378,7 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
 ## 2026-12-08 (the README's five fixes)
 
 - **"Yes, apply and push"** (Aravind, 2026-12-08 UTC): five README fixes for a stranger's first run, found while drafting the final project packet. A clone line. `python3.12` named, as `make venv` calls it. How a live call finds Claude Code, and that it needs the runner's own Claude subscription. One stack per Mac: `compose.yaml` names it `klaxon`, so `make reset` in one checkout deletes its data for all. And the repair proof's heading, which said it had not run in a live gated run: it ran on 2026-12-03 and 2026-12-07. Not in this change: line 11 names Sonnet for week 5 only, and week 6 had six live Sonnet runs too.
+
+## 2026-12-09 (README line 11)
+
+- **"Yes, fix and push"** (Aravind, 2026-12-09 UTC): README line 11 named Sonnet 5.5 for week 5 only. Week 6 ran it live too: six runs, on the false alarm and the missing deploys (`evidence/week6/2026-11-10T012205Z_suite_claude-sonnet-5-5/`). It now says "in weeks 5 and 6". The saved recordings name Sonnet in weeks 5 and 6 only.
