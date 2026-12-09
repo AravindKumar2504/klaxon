@@ -1371,9 +1371,25 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
 
 - **"We push something today. I need to have some contribution on my GitHub for today."** (Aravind, 2026-12-08 UTC, Mon Dec 7 at night, Boston time), then his pick, "Commit and push main": main moved by fast-forward from `ed97276` to the commit that adds this line. It carries the packet's plan, his prediction, the demo run's evidence and the film's docs. Before the push, a scan of everything in it found no `/Users/` path, Mac user name, email address or key; `make lint` passed; and the tests passed: "4349 passed, 2 skipped, 117 deselected, 10 xfailed in 46.72s" (`PYTHONPATH=src .venv/bin/python -m pytest -q`, because this worktree's `.venv` is a link to the main checkout's, which holds another branch).
 
+## 2026-12-08 (the packet's documents 2 to 8)
+
+- **"Yes, start"** (Aravind, 2026-12-08 UTC): documents 2 to 8 drafted in the course worktree for his review, not committed (STATUS, "Documents 2 to 8, drafted").
+- **Defaults of the drafts, for his review:**
+  1. The packet's times are UTC, as the runs' files save them.
+  2. His 2026-12-03 prediction is quoted without its title line, which holds a dash this packet's style does not use. The rest is quoted exactly, in a code block. His demo prediction is quoted whole.
+  3. In `gates.md`, his words for the 2026-12-04 push are quoted up to "also push the latest to main", the part about the push.
+  4. Each result has one home: `evidence.md` holds the numbers, and the pre-mortem points to them.
+  5. The data boundary's labels are proposed, not decided: 15 rows, each his to confirm.
+  6. The packet says who ran each check: the offline reruns in `evidence.md` and the clean-clone test in `artifact.md`.
+  7. Each draft ends with its draft notes (what is open, what could not be verified, contradictions), removed before the freeze.
+
 ## 2026-12-08 (a local path taken out)
 
 - **"Yes, fix and push"** (Aravind, 2026-12-08 UTC): line 12 named the shared memory folder by its full local path, which holds the Mac user name. It now says "one shared memory folder under `~/.claude/projects/`". The final project packet's privacy scan of `06f95af` found it. The line had been public since the first commit, `2a793e5` (2026-10-09). It is written in Claude Code's dashed folder form, which a search for `/Users/` does not match: the privacy pass of 2026-10-11 missed it (line 56), and the scan before the 2026-12-08 push covered only what that push added. Old commits keep the line.
+
+## 2026-12-08 (the data boundary's labels)
+
+- **The 15 labels** (Aravind, 2026-12-08 UTC): he confirmed every label the packet's data boundary proposed, picking from four questions. Rows 1 to 5, the demo data: synthetic. Row 6, the deploy logs: internal. Rows 7 to 9 and 13, the recordings, evidence, his labels and the git history: public. Row 10, his sign-in, and row 12, his coding chats: personal. Row 11, his held-out file: internal. Row 14, the film's final cut: internal, not personal. Row 15, the raw screen recording: unknown, as no record says what else it shows.
 
 ## 2026-12-08 (the README's five fixes)
 
@@ -1382,3 +1398,7 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
 ## 2026-12-09 (README line 11)
 
 - **"Yes, fix and push"** (Aravind, 2026-12-09 UTC): README line 11 named Sonnet 5.5 for week 5 only. Week 6 ran it live too: six runs, on the false alarm and the missing deploys (`evidence/week6/2026-11-10T012205Z_suite_claude-sonnet-5-5/`). It now says "in weeks 5 and 6". The saved recordings name Sonnet in weeks 5 and 6 only.
+
+## 2026-12-09 (the packet's notes)
+
+- **"Yes, commit and push"** (Aravind, 2026-12-09 UTC): the notes kept uncommitted here since 2026-12-08, committed and pushed to `main`: the records of documents 2 to 8 and of the data boundary's labels, the packet's paragraphs in `STATUS.md`, and the Dec 8 questions in `STUDY-NOTES.md`. The packet's documents are not in it.
