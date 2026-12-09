@@ -1402,3 +1402,28 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
 ## 2026-12-09 (the packet's notes)
 
 - **"Yes, commit and push"** (Aravind, 2026-12-09 UTC): the notes kept uncommitted here since 2026-12-08, committed and pushed to `main`: the records of documents 2 to 8 and of the data boundary's labels, the packet's paragraphs in `STATUS.md`, and the Dec 8 questions in `STUDY-NOTES.md`. The packet's documents are not in it.
+
+## 2026-12-09 (his calls on three findings)
+
+- **"Keep them"** (Aravind, 2026-12-09 UTC): the 409 run files that name Claude Code's working folder, inside macOS's per-user temporary folder (no user name), and the 233 that keep when the seat's credential expires, stay as they are. Neither holds a user name or a secret. The README tells strangers that each recording keeps sign-in details, and the packet's data boundary lists both.
+- **"Keep copy whole"** (Aravind, 2026-12-09 UTC): the packet's copy of Klaxon is every tracked file at the freeze tag, the OpenHands runs in `evidence/week8/openhands/` included. Checked on 2026-12-09 in two copies of `63bafd7` made with `git archive`, so with no git history, each tested with `KLAXON_NO_LIVE_MODEL=1 PYTHONPATH=src python -m pytest -q -p no:cacheprovider` and Klaxon's `.venv`. Whole: "4349 passed, 2 skipped, 117 deselected, 10 xfailed in 47.19s". Without that folder, 2 tests that need it failed (`tests/test_comparison.py`, `tests/test_injection_report.py`): "2 failed, 4341 passed, 2 skipped, 117 deselected, 10 xfailed in 46.37s". The packet's `artifact.md` says those runs used a local model, not Claude, and that no claim in the packet rests on them. So line 1033's "stay out of INFO 7375's materials" now means out of the packet's claims, not out of its copy.
+- **"Add it, dated late"** (Aravind, 2026-12-09 UTC): the next record, for a push that had none.
+- **"Yes, push"** (Aravind, 2026-12-07 01:21 UTC, Sun Dec 6 in the evening, Boston time; written late, on 2026-12-09, from that session's transcript): `main` fast-forwarded from `212ffbf` to `ed97276` and pushed at 01:23:27 UTC, and CI passed. It carried the controlled failure's push record and his review of its defaults ("Keep them all").
+
+## 2026-12-09 (four more pushes, recorded late)
+
+- **"Yes, add them"** (Aravind, 2026-12-09 UTC): records for four more pushes to `main` that had none, each checked first against its session's transcript. CI's push runs on `main` showed them (`gh run list --branch main --limit 14`).
+- **"can we pus hthat to main"** (Aravind, 2026-12-04 00:01 UTC, Thu Dec 3 in the evening, Boston time; written late, on 2026-12-09, from that session's transcript): `main` fast-forwarded from `120d327` to `6b8b031`, the README's shorter opening line, and pushed by 00:02:39 UTC. CI passed.
+- **"Push to main"** (Aravind, 2026-12-04 06:27 UTC, early Fri Dec 4, Boston time; written late, on 2026-12-09, from that session's transcript): his answer to remaking the STATUS fix on the new `main` and pushing it. `main` fast-forwarded from `6b8b031` to `b3708f0`, the Week 9 list's ask marked done, and pushed at 06:29:52 UTC. CI passed.
+- **"Yes, push it"** (Aravind, 2026-12-04 12:55 UTC, Fri Dec 4 in the morning, Boston time; written late, on 2026-12-09, from that session's transcript): `main` fast-forwarded from `53deb49` to `15e6823`, the note of the push to `53deb49`, and pushed at 12:55:43 UTC. CI passed.
+- **"Yes, push"** (Aravind, 2026-12-05 23:56 UTC, Sat Dec 5 in the evening, Boston time; written late, on 2026-12-09, from that session's transcript): `main` fast-forwarded from `15e6823` to `212ffbf`, with his review of the held-out faults' 25 defaults ("Keep them all") and known gap 22 ("Yes, add it"), and pushed at 23:56:40 UTC. CI passed.
+
+## 2026-12-09 (two more pushes, recorded late)
+
+- **"Yes, add both"** (Aravind, 2026-12-09 UTC): records for the last two pushes to `main` since 2026-11-26 that had none, each checked first against its session's transcript. Each of the 19 pushes to `main` in CI's runs since then now has a line (`gh run list --branch main --limit 80`: 22 runs, the oldest 2026-11-17).
+- **"Push to main"** (Aravind, 2026-12-03 00:12 UTC, Wed Dec 2 in the evening, Boston time; written late, on 2026-12-09, from that session's transcript): his answer to pushing the note that the rollback tool's line on kind moves after Dec 4. `main` fast-forwarded from `afed1b5` to `01ee06e` and pushed at 00:13:23 UTC. CI passed.
+- **"Push to main"** (Aravind, 2026-12-03 21:45 UTC, Thu Dec 3 in the afternoon, Boston time; written late, on 2026-12-09, from that session's transcript): his answer to pushing the note of his acceptance of the deploys tool fix's five defaults. `main` fast-forwarded from `12b7b38` to `051c5ff` and pushed at 21:49:42 UTC. CI passed.
+
+## 2026-12-09 (the calls' notes, pushed)
+
+- **"Yes, commit and push"** (Aravind, 2026-12-09 UTC): the notes since `63bafd7`, committed and pushed to `main`: his calls on the packet's findings 3 to 7, and the seven push records written late.
