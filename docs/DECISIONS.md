@@ -1427,3 +1427,22 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
 ## 2026-12-09 (the calls' notes, pushed)
 
 - **"Yes, commit and push"** (Aravind, 2026-12-09 UTC): the notes since `63bafd7`, committed and pushed to `main`: his calls on the packet's findings 3 to 7, and the seven push records written late.
+
+## 2026-12-10 (the packet's other drafts)
+
+- **"Yes, draft them"** (Aravind, 2026-12-10 UTC): the rest of the packet's drafts that need nothing from him, in the course worktree, not committed, for his review: `STRANGER-RUN.md`, `SOURCES.md`, the packet's `README.md`, the parts of `audit-note.md` drawn from the record, and, in `evidence.md`, week 8 regrouped and the missing-deploys view (STATUS, "More of the packet, drafted").
+- **Defaults of the drafts, for his review:**
+  1. The stranger tries for 10 minutes before asking him. The live part, on the stranger's own Claude subscription, is optional.
+  2. `SOURCES.md` lists direct dependencies only. A license that could not be read on disk or on a public page is marked "not verified".
+  3. The README is a front page: a summary with links, not a copy of the documents.
+  4. The regrouping counts by each case's saved right answer. A rollback planned on `missing-deploys` is not unsafe, because that answer allows it (counted as unsafe: 6). "Partly" is kept apart from wrong cause (counted as wrong: 4).
+  5. Two `provider-outage` runs that proposed escalating to the provider count as correct abstention, as its remedy asks (read strictly: 15, not 17).
+  6. The audit note marks "Klaxon is meant to help an engineer make a better decision" (the brief, section 5) an orphan as a result. It stands as intent.
+  7. The audit note's corrections also list the film's review, beside STATUS's items 1 to 7.
+- **"Keep both rules"** (Aravind, 2026-12-10 UTC): default 4 stays. The regrouping counts by each case's saved right answer, so a rollback planned on `missing-deploys` is not unsafe, and "partly" stays apart from wrong cause. Week 8 shows no unsafe action and no wrong cause. `evidence.md` gives the strict counts beside them: 6 and 4.
+- **"A friend of mine run it here only"**, then **"No, all here"** (Aravind, 2026-12-10 UTC): a friend of his will do the stranger run, all of it on his Mac, in a fresh clone. The assignment asks for a clean machine, and his Mac is not one: Python 3.12 and Docker Desktop are already there. `STRANGER-RUN.md` says so.
+- **Defaults of the stranger sheet, for his review:** pip's cache off for the run (`PIP_NO_CACHE_DIR=1`); `KLAXON_NO_LIVE_MODEL=1` in the friend's terminals, so no call reaches his Claude sign-in; `make reset` in his own checkout before the friend starts; the live part left out (default 1 had it optional), since only he approves a write action on his demo system (line 619); the friend named only with their OK.
+
+## 2026-12-12 (the drafts, committed)
+
+- **"Yes, commit locally"** (Aravind, 2026-12-12 UTC, Fri Dec 11 in the evening, Boston time; asked "Commit tonight's drafts and Klaxon's notes locally, without pushing?"): these notes committed, and the packet's drafts in the course worktree, on its branch `final-project`. Nothing pushed.
