@@ -355,7 +355,7 @@ def test_a_weeks_folder_sets_only_the_comparison_suite_side_by_side():
 
 def test_a_folder_walked_yields_no_other_agents_runs_and_one_named_is_taken():
     # The week 8 review: the pick, the judge and his labels walked into evidence/week8/openhands/ (a local model's runs,
-    # for CSYE 7374 only), where the report never went. A folder walked now yields only Klaxon's own loops' runs.
+    # a side comparison only), where the report never went. A folder walked now yields only Klaxon's own loops' runs.
     assert grading.KLAXON_LOOPS == loop.LOOPS
     walked = grading.run_folders([WEEK8.parent])
     assert walked and not [folder for folder in walked if folder.parent.name == "openhands"]

@@ -2,7 +2,7 @@
 
 Klaxon is an AI on-call engineer for a payments system. When an alert fires, it investigates metrics, logs and traces through tools, writes a diagnosis with evidence, proposes a fix, waits for a human to approve it, applies it, and then verifies two things: the system is healthy again, and the money is right (the ledger balances, and no payment was lost or charged twice). Then it drafts the postmortem.
 
-Owner: Aravind Sundaravadivelu (GitHub `AravindKumar2504`). It is his final project for two Northeastern courses (CSYE 7374 Introduction to Agentic AI, INFO 7375 Prompt Engineering and Agentic AI) and a portfolio project for new-grad software engineering roles. Aravind designs Klaxon and makes every design decision. He reviews every milestone and must be able to explain all of it.
+Owner: Aravind Sundaravadivelu (GitHub `AravindKumar2504`). It is his project for Northeastern University and a portfolio project for new-grad software engineering roles. Aravind designs Klaxon and makes every design decision. He reviews every milestone and must be able to explain all of it.
 
 ## Start every session here
 
@@ -14,7 +14,7 @@ Background research with sources (why this project, alternatives, market): `docs
 
 ## Rules
 
-**Honesty (both courses grade on this).**
+**Honesty.**
 - Past tense only for what exists and ran. Everything else is "will".
 - Label simulations, fixtures, recorded model responses and synthetic data as such. Never present a simulation as a live run.
 - Never invent results, users, metrics or quotes. Numbers go in docs only after they are measured, with the command that produced them.
@@ -30,9 +30,9 @@ Background research with sources (why this project, alternatives, market): `docs
 - Nothing from Aravind's co-op employer: no code, repo names, ticket IDs, vendor names, teammate names or vulnerability details. Refer to the co-op only in the words his resume already uses (for example "a data-loss path in an AWS webhook ingress", "a missing circuit breaker", "an HMAC signature-check crash", "a 100x money-unit error").
 - No real resume, contacts, job tracker or chat transcripts in the repo or the films.
 
-**Course constraints.**
-- INFO 7375 deliverables use Claude as the only model provider. Keep a mock model adapter so tests run offline.
-- CSYE 7374 does not require paid APIs. Aravind has no Anthropic API key; Claude runs go through Claude Code on his university seat.
+**Project constraints.**
+- Klaxon's results use Claude as the only model provider; the one exception, OpenHands' own agent on a local model, is labeled and kept apart. Keep a mock model adapter so tests run offline.
+- No paid APIs are required. Aravind has no Anthropic API key; Claude runs go through Claude Code on his university seat.
 - Python 3.12 (Homebrew), a `.venv` in the repo, pytest for tests.
 
 **Git and publishing.**

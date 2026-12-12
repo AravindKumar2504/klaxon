@@ -4381,7 +4381,7 @@ MUTANTS = [
      False),
     ("a run's stack fingerprint leaves out the Go receiver", "src/klaxon/demo/live.py",
      '    folders = ("docker", "go", "requirements")', '    folders = ("docker", "requirements")', False),
-    # Week 8, item 4 (CSYE 7374 only): OpenHands on fault 1, Klaxon's side of it and the runner's fixed parts.
+    # Week 8, item 4 (a side comparison): OpenHands on fault 1, Klaxon's side of it and the runner's fixed parts.
     ("openhands: a service name of any characters reaches LogQL", "src/klaxon/openhands_task.py",
      "        if isinstance(name, str) and SERVICE.fullmatch(name):", "        if isinstance(name, str):", False),
     ("openhands: a metric name of any characters reaches PromQL", "src/klaxon/openhands_task.py",

@@ -1,6 +1,6 @@
 # Held-out faults
 
-INFO 7375's final grades "a held-out set": cases set aside before anything was tuned. Klaxon's eight cases were built, tuned on and graded by the same team, and in week 8 each loop named the cause on all 18 fault-case runs (`STATUS.md`, week 8, item 3). They cannot show what Klaxon misses. So one or two faults are held out. Aravind writes their causes alone and fixes the file with a SHA-256 before anything else in the agent changes. The file is shown only after the agent is frozen and tagged (decided 2026-11-26; `DECISIONS.md`).
+The final packet asks for "a held-out set": cases set aside before anything was tuned. Klaxon's eight cases were built, tuned on and graded by the same team, and in week 8 each loop named the cause on all 18 fault-case runs (`STATUS.md`, week 8, item 3). They cannot show what Klaxon misses. So one or two faults are held out. Aravind writes their causes alone and fixes the file with a SHA-256 before anything else in the agent changes. The file is shown only after the agent is frozen and tagged (decided 2026-11-26; `DECISIONS.md`).
 
 ## The steps
 
@@ -29,7 +29,7 @@ INFO 7375's final grades "a held-out set": cases set aside before anything was t
 
 4. **Until the freeze.** The agent changes only as planned (`PLAN.md`, "The plan to Dec 20"). The last change before the freeze: the deploys tool no longer lists setting names in its description.
 
-5. **The freeze (Dec 6, or earlier if CSYE's final comes first).**
+5. **The freeze (Dec 6, or sooner if another deadline comes first).**
    - The agent is tagged `heldout-freeze`.
    - Aravind shows the file, and its SHA-256 is checked against the table.
    - The faults are built in the fault injector and the harness only (`klaxon.faults`), never in the agent.

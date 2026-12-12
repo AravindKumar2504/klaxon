@@ -4,7 +4,7 @@
 
 Klaxon is an AI on-call engineer for a payments system. When an alert fires, it investigates metrics, logs and traces through read-only tools, and writes a diagnosis that cites its evidence. It can ask to roll back a deploy, and a person approves by typing the request's id in a terminal. Code then checks two things: whether the system is healthy again, and whether the money is right (the ledger balances, and no payment was lost or counted twice). On request, Klaxon then drafts the postmortem, for a person to review.
 
-Aravind Sundaravadivelu designed and built Klaxon, with Claude Code as his AI coding agent. He made every design decision, approved every action Klaxon took, labeled the runs its graders are checked against, and signs off on each milestone.
+Aravind Sundaravadivelu designed and built Klaxon, a project for Northeastern University, with Claude Code as his AI coding agent. He made every design decision, approved every action Klaxon took, labeled the runs its graders are checked against, and signs off on each milestone.
 
 All data is synthetic, and the payment provider is a simulator. Klaxon acts only on its own local demo system, and every action that changes something needs a person's approval.
 
@@ -79,7 +79,7 @@ client -> payments API -> fake provider (charges; keeps its own books)
 - `src/klaxon/agent/team.py` (`LOOP=multi`): the loop as four roles in a LangGraph graph over the plain loop's parts. Triage reads the alert and says where to look; an investigator calls the read-only tools; a fixer writes the diagnosis; a reviewer checks each claim against the results it cites, and may send it back to the fixer once. Code passes the work from one role to the next, and verification after an action stays code.
 - `go/receiver`: the webhook receiver in Go: the same signature check, the event written to Kafka before the 200, and the lag gauge. A table of 36 shared cases gets the same answers from the Python receiver and the Go one. It runs from a scratch image on Compose and kind, and CI runs its gofmt, vet and tests.
 - `make eval LOOPS=plain,langgraph,multi`: for each case and seed, the loops in turn. The report sets the loops side by side by each run's settled verdict: Aravind's label where he gave one, else the rule's where the judge agrees. `make eval-stats` adds agreement with his labels (kappa, with bootstrap intervals), Wilson intervals, pass^3 and calibration. [docs/ERROR-ANALYSIS.md](docs/ERROR-ANALYSIS.md) has a line for every run that missed.
-- `src/klaxon/openhands_task.py`, `experiments/openhands/`: for CSYE 7374 only, OpenHands' own agent on a local model, in its sandbox, reading what Klaxon's tools answered at fault 1's alert. It is not a Claude run.
+- `src/klaxon/openhands_task.py`, `experiments/openhands/`: a side comparison with OpenHands' own agent on a local model, in its sandbox, reading what Klaxon's tools answered at fault 1's alert. It is not a Claude run.
 
 ### The repair proof and the damage clock (week 9; in live gated runs since 2026-12-03)
 

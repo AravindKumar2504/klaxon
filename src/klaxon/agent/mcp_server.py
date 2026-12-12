@@ -1,6 +1,6 @@
 """Klaxon's MCP server, written from scratch: JSON-RPC 2.0 over stdio, serving the read-only ops tools.
 
-It speaks MCP revision 2025-11-25, the last with the `initialize` handshake, as the INFO 7375 lesson's
+It speaks MCP revision 2025-11-25, the last with the `initialize` handshake, as the hand-written
 teaching server does: the client sends initialize, the server answers with its version and capabilities,
 the client sends notifications/initialized, and only then tools/list and tools/call. Clients of the newer
 stateless revision (2026-07-28) first probe server/discover; this server answers "method not found", and

@@ -161,7 +161,7 @@ def test_a_run_is_saved_as_a_local_models_graded_by_the_rule_and_read_as_any_run
     summary = {"outcome": "finished", "execution_status": "finished", "seconds": 312.4, "errors": []}
     record = oh.run_record(snapshot_record(), reading, how, summary, {"steps": 6, "tool_calls": 9})
     assert (record["model"], record["loop_kind"]) == ("qwen3:8b", "openhands")
-    assert all(words in record["label"] for words in ("not Claude's", "CSYE 7374", "never in INFO 7375's materials"))
+    assert all(words in record["label"] for words in ("not Claude's", "side comparison", "never in the Claude-only"))
     assert (record["loop"]["reason"], record["loop"]["steps"], record["loop"]["tool_calls"]) == ("diagnosed", 6, 9)
     assert record["comparison"]["verdict"] == "names the cause" and record["openhands"]["answer_read"] == oh.STRICT
     (tmp_path / "run.json").write_text(json.dumps(record))

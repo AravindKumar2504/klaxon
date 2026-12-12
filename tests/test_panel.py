@@ -285,7 +285,7 @@ def test_the_default_evaluation_page_holds_the_kind_runs(client):
 
 def test_the_evaluation_page_offers_weeks_7_and_8_and_leaves_out_openhands(client):
     # Week 8, item 3 (known gap 16 (g)): the page offered weeks 3 to 6 and kind's, chosen before week 7's run existed.
-    # OpenHands ran on a local model, for CSYE 7374 only: its folder is not offered, and week8 does not reach into it.
+    # OpenHands ran on a local model, a side comparison only: its folder is not offered, and week8 does not reach into it.
     assert runs.REPORT_FOLDERS[-2:] == ("week7", "week8") and "week8/openhands" not in runs.REPORT_FOLDERS
     text = html.unescape(client.get("/evaluation", params={"from": ["week7", "week8"]}).text)
     found = evaluation.report([EVIDENCE / "week7", EVIDENCE / "week8"])

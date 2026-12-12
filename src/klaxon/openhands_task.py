@@ -1,4 +1,4 @@
-"""Week 8, item 4, for CSYE 7374 only: OpenHands' own agent on one comparable task, on a local model.
+"""Week 8, item 4, a side comparison: OpenHands' own agent on one comparable task, on a local model.
 
 The task is fault 1 (duplicate-delivery, the evaluation's case of that name) under traffic on a fresh Compose stack,
 with the alert Klaxon gets. OpenHands never touches the stack. When the alert fires, Klaxon's own read-only tools
@@ -10,7 +10,7 @@ read-only, with only tools that find, search and view files, on qwen3:8b in Olla
 (klaxon.agent.contract), each file standing for the tool call whose id it carries; then graded by the rule and the
 judge, and set beside the night's 9 runs on fault 1.
 
-Its model is not Claude, so its runs are labeled a local model's, and stay out of INFO 7375's materials. It is far
+Its model is not Claude, so its runs are labeled a local model's, and stay out of the Claude-only results. It is far
 weaker than Opus 5.5, so the comparison says more about the two agents' design (tools, sandbox, stops, safety) than
 about accuracy. And it reads the data as it was at the alert, where Klaxon asks the live sources as it goes.
 
@@ -91,7 +91,7 @@ FIRST = (  # asked first, in this order; the answers lead to the rest (next_ques
 )
 
 LABEL = (
-    "A local model's run, not Claude's (week 8, item 4; for CSYE 7374 only, never in INFO 7375's materials):"
+    "A local model's run, not Claude's (week 8, item 4; a side comparison only, never in the Claude-only results):"
     f" OpenHands' own agent (Software Agent SDK {SDK}, sandbox image {SANDBOX_IMAGE}) on {MODEL} in Ollama on this Mac,"
     " with no money and no key. Real run on this Mac's Docker Compose stack, with synthetic traffic from klaxon.traffic:"
     " synthetic data, a simulated provider, no real money. Fault 1 (duplicate-delivery) was injected on purpose, and"
@@ -101,7 +101,7 @@ LABEL = (
     " once judged)."
 )
 SNAPSHOT_LABEL = (
-    "The first half of a local model's run (week 8, item 4; for CSYE 7374 only): fault 1 under synthetic traffic on"
+    "The first half of a local model's run (week 8, item 4; a side comparison only): fault 1 under synthetic traffic on"
     " this Mac's Docker Compose stack, a simulated provider, no real money. At its alert, Klaxon's read-only tools"
     " answered a fixed list of questions, saved as files for OpenHands. No model was called."
 )

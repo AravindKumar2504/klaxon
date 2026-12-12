@@ -4,7 +4,7 @@ On 2026-10-11, before this repository was first pushed to GitHub, its history wa
 
 - **`docs/RESEARCH.md`, in every commit:** one line named a company Aravind is applying to and the folder where he keeps job postings. It now gives the same skill counts without either.
 - **`docs/STATUS.md`, in the first commit only:** an open question that tied another GitHub user name to Aravind now asks only which public commit to cite.
-- **`docs/DECISIONS.md`, from the commit that recorded it on:** the decision to keep the pitch film course-only no longer lists the film's drawing problems. The decision itself is unchanged.
+- **`docs/DECISIONS.md`, from the commit that recorded it on:** the decision not to post the pitch film for recruiters no longer lists the film's drawing problems. The decision itself is unchanged.
 
 **What did not change:** every other file, and every author, date and commit message. This was checked commit by commit against the original history (`git diff --name-only <before> <after>` lists only those files).
 

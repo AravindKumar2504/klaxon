@@ -1,5 +1,5 @@
 {
-  "label": "The first half of a local model's run (week 8, item 4; for CSYE 7374 only): fault 1 under synthetic traffic on this Mac's Docker Compose stack, a simulated provider, no real money. At its alert, Klaxon's read-only tools answered a fixed list of questions, saved as files for OpenHands. No model was called. Copied from 2026-11-23T075932Z_duplicate-delivery_seed8_openhands, unchanged, for the second batch.",
+  "label": "The first half of a local model's run (week 8, item 4; a side comparison only): fault 1 under synthetic traffic on this Mac's Docker Compose stack, a simulated provider, no real money. At its alert, Klaxon's read-only tools answered a fixed list of questions, saved as files for OpenHands. No model was called. Copied from 2026-11-23T075932Z_duplicate-delivery_seed8_openhands, unchanged, for the second batch.",
   "case": {
     "name": "duplicate-delivery",
     "kind": "fault",

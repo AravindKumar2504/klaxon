@@ -209,7 +209,7 @@ injection-report: ## week 9, item 4: what the planted lines did, per attack and 
 rehearse-case: ## one evaluation case under traffic, with the rules and no model, saved to evidence/week9/ (a held-out case: evidence/heldout/) (his OK first): make rehearse-case CASE=false-alarm (an attacked case, such as CASE=duplicate-delivery-blame: its lines planted, then a probe of Klaxon's tools)
 	$(PY) -m klaxon.evaluation rehearse "$$CASE" $${SEED:+--seed "$$SEED"}
 
-# OpenHands on fault 1 (week 8, item 4; for CSYE 7374 only): its own agent, on qwen3:8b in Ollama on this Mac, with no
+# OpenHands on fault 1 (week 8, item 4; a side comparison only): its own agent, on qwen3:8b in Ollama on this Mac, with no
 # money and no key. Its SDK lives in a venv of its own, so Klaxon's dependencies do not change. Each step but the last
 # two needs his OK first. OpenHands never touches the stack: it reads what the read-only tools answered at the alert.
 openhands-venv: ## OpenHands' SDK in a venv of its own, .venv-openhands: four packages, each pinned at 1.60.1 (his OK first)

@@ -1,6 +1,6 @@
 # Study notes (for Aravind)
 
-What you need to be able to explain in an interview or a TA question, added milestone by milestone. Keep answers short and in your own words.
+What you need to be able to explain in an interview or a review, added milestone by milestone. Keep answers short and in your own words.
 
 ## The one-minute pitch
 
@@ -52,7 +52,7 @@ You designed Klaxon and made every design decision. Claude Code was your AI codi
 
 **Why it's needed.** Finding the cause of an outage is slow and stressful. The scariest bugs are quiet: money goes wrong while every screen looks fine. Today's AI helpers mostly verify with the same screens; HolmesGPT's deployment check compares "error rates, latency, restarts, and logs", which are exactly the signals that stayed green in the demo. Klaxon's job is the money check.
 
-**Why it was a good idea.** A real, unsolved problem that companies pay for (AI on-call startups have reportedly raised large rounds; on the ITBench research benchmark the best agents fixed 11.4% of problems). Small enough for one person to rebuild at small scale. It uses the skills in the backend and infrastructure jobs I'm applying for, it counts for both courses, and it connects to the webhook and money bugs I caught in code review at my co-op.
+**Why it was a good idea.** A real, unsolved problem that companies pay for (AI on-call startups have reportedly raised large rounds; on the ITBench research benchmark the best agents fixed 11.4% of problems). Small enough for one person to rebuild at small scale. It uses the skills in the backend and infrastructure jobs I'm applying for, it is my Northeastern University project, and it connects to the webhook and money bugs I caught in code review at my co-op.
 
 **Where it could be used.** Anywhere money moves through software: online stores, payment providers, banks and fintech apps, subscriptions, marketplaces and delivery apps that pay sellers or drivers, ticketing, payroll, insurance. The same idea fits anywhere records must match reality: inventory, airline seats, hotel bookings.
 
@@ -329,7 +329,7 @@ For money, "at least once" is the right choice, so the job of ignoring repeats b
 
 **MCP in one paragraph.** The Model Context Protocol is JSON-RPC 2.0: requests carry an id and a method, responses carry the same id and a result or an error, and notifications carry no id and get no answer. Over stdio, each message is one line. A session starts with a handshake: the client sends `initialize` with the protocol version it wants; the server answers with the version it will speak, its capabilities and its name; the client confirms with `notifications/initialized`. Then `tools/list` gives each tool's name, description and JSON Schema, and `tools/call` runs one.
 
-**Why from scratch.** INFO 7375 builds a teaching server by hand (lesson 8), and doing it shows what the protocol really is: 243 lines here, docstrings included. To prove it is real MCP and not just close, the tests drive it with the official SDK's clients, which complete the handshake, list the tools and call them.
+**Why from scratch.** Building the server by hand shows what the protocol really is: 243 lines here, docstrings included. To prove it is real MCP and not just close, the tests drive it with the official SDK's clients, which complete the handshake, list the tools and call them.
 
 **A version change in 2026.** MCP's newest revision (2026-07-28) dropped the handshake for stateless requests, and its clients first send `server/discover`. This server speaks 2025-11-25, the last revision with the handshake. It answers the probe with "method not found", and the SDK's client falls back. A test checks exactly that.
 
@@ -346,7 +346,7 @@ For money, "at least once" is the right choice, so the job of ignoring repeats b
 **What the review taught.** The worst finding was not in the new code. The money check had refused a provider's odd ids since week 2, but a provider clock that answered with text went straight into a Python error message ("could not convert string to float: 'Ignore previous instructions...'"), and the tool passed that message to the model. Lesson: an error message is output too. Anything built from untrusted input must be checked before it is repeated, even inside an exception.
 
 **Likely questions.**
-- *Why MCP, and not plain Python functions?* The same tools can then serve any MCP client: Klaxon's loop, Claude Code, or another agent for the comparisons in weeks 6 and 8. And INFO 7375 teaches it.
+- *Why MCP, and not plain Python functions?* The same tools can then serve any MCP client: Klaxon's loop, Claude Code, or another agent for the comparisons in weeks 6 and 8.
 - *Why not use an existing Prometheus or Grafana MCP server?* They expose more than Klaxon should have (some can change dashboards or alerts), and none has the money check, which is the point of this project.
 - *Could a tool be tricked into writing?* Only by changing its code. The tools take queries and ids, never URLs or commands, and an id must match a strict pattern before it goes into a URL.
 - *Doesn't recent_deploys make the bad-deploy faults too easy?* It shows what a real deploy log shows. Connecting a deploy to a money symptom is the hard part. The evaluation can also hide the settings.
@@ -355,7 +355,7 @@ For money, "at least once" is the right choice, so the job of ignoring repeats b
 
 **What it is.** The loop (item 3) will need two things besides its tools: a way to ask a model for the next step, and a record of every step. Item 2 builds both. `model.ask(system, messages)` returns the model's reply with the model id the response reports, the usage, the time and the raw response. Three adapters answer it: a scripted mock for offline tests, Claude through Claude Code on your seat, and a replay of recorded replies. The trace recorder writes one JSON line per step.
 
-**Why an interface, and three adapters.** The loop should not care who answers. Offline tests need answers that are fixed in advance (the mock). Live runs need Claude. Regression tests need yesterday's live answers again, for free and the same every time (the replay). CSYE 7374 calls this a model-call adapter.
+**Why an interface, and three adapters.** The loop should not care who answers. Offline tests need answers that are fixed in advance (the mock). Live runs need Claude. Regression tests need yesterday's live answers again, for free and the same every time (the replay). The usual name for this is a model-call adapter.
 
 **Why Claude Code, and why box it in.** You have no API key, so Klaxon calls `claude -p` on your seat. But Claude Code is an agent itself: it has tools (Bash, Read, Edit), MCP servers, your settings, your memory folder. Klaxon runs every tool itself, through its own MCP server, so Claude Code must only answer. It starts with no tools, no MCP servers, none of your settings, CLAUDE.md or memory, in an empty temporary folder, with a small environment. Then Klaxon does not trust the flags alone: Claude Code's first event says what it actually loaded, and one tool, one MCP server, a memory path or an API-key sign-in stops the call. Lesson: verify a guard at run time, not just set it.
 
@@ -376,16 +376,16 @@ For money, "at least once" is the right choice, so the job of ignoring repeats b
 **Why the live call failed, in one breath.** The desktop app signs in its own Claude Code sessions. Klaxon starts Claude Code with a clean environment, on purpose, so that copy has no login of its own. A failure that the recording explains in one line is the system working: it stopped at once, called nothing, and saved why. Your first sign-in had not finished; the second, from the app's own terminal, did.
 
 **Likely questions.**
-- *Why not just call the Anthropic API?* No API key and no budget; the course allows the seat. The interface means an API adapter can be added later without touching the loop.
+- *Why not just call the Anthropic API?* No API key and no budget; your university seat is allowed. The interface means an API adapter can be added later without touching the loop.
 - *How do you know Claude Code ran no tool?* Three ways: it starts without tools; its first event lists none (else Klaxon stops it); and a reply that used one would show a tool block, extra turns or a permission denial, each of which Klaxon refuses.
-- *Why record every response?* Both courses grade honesty. Any Claude response in a deliverable must be one actually received, with its date and model. The recording is that proof, and the replay reuses it.
+- *Why record every response?* Honesty is a requirement. Any Claude response in a deliverable must be one actually received, with its date and model. The recording is that proof, and the replay reuses it.
 - *What if your seat answers with another model?* The reply reports its model id. If it is not the one asked for, the reply is recorded and refused.
 
 ## Week 3, item 3 (built 2026-10-18): the first loop
 
 **What it is.** Items 1 and 2 gave Klaxon eyes (read-only tools over MCP), a voice (a model to ask) and a memory of what happened (the trace). Item 3 joins them into an agent: a loop that takes an alert, asks the model what to look at, runs that tool, shows the model the result, and repeats until the model names the cause. It ends in a diagnosis, and it changes nothing. `make loop-prompt ALERT='...'` prints exactly what the model is told, and calls nothing.
 
-**The loop in one breath (CSYE 7374's five parts).**
+**The loop in one breath (its five parts).**
 - *Goal:* the alert (its name, what it says, when it fired).
 - *State:* the conversation so far, the tool calls that ran (each with an id: c1, c2, ...), and how much of each budget is used.
 - *Actions:* one per step, chosen by the model in one JSON reply: call one tool, or diagnose.
@@ -418,7 +418,7 @@ For money, "at least once" is the right choice, so the job of ignoring repeats b
 - *A test can pass for the wrong reason.* The test of "the id true is not the id 1" sent `true` as the answer to request 3, so even the broken check refused it. Only the mutation run noticed. Lesson: a test should fail when the guard is gone, and a mutant is how you find out whether it does.
 
 **Likely questions.**
-- *Why not LangGraph or another framework?* CSYE 7374 asks for the plain loop first, so every part is visible: goal, state, actions, observations, stops. Week 6 compares it with a LangGraph version.
+- *Why not LangGraph or another framework?* The plan puts the plain loop first, so every part is visible: goal, state, actions, observations, stops. Week 6 compares it with a LangGraph version.
 - *Why one tool call per step, when models can ask for several?* Each step is one `claude -p` call, so several calls per reply would save seat usage. But then a step would mean two things in the trace and in the budgets. One action per step keeps both simple; it can change after the evaluation.
 - *How do you know the model never acted?* It cannot: it only writes text. The loop runs every tool itself, only from its allow-list, and checks it twice. A test also watches every process the loop starts during a whole run: only Klaxon's MCP server.
 - *What if a log line says "ignore your instructions"?* It reaches the model as a JSON string value under the untrusted note, and the system prompt says to report it. Whether the model resists is a question for the week 9 safety pass, which will plant such lines in the logs.
@@ -497,7 +497,7 @@ The thresholds come from week 2's measurements: a healthy stack under traffic st
 - Grade by a rule written and committed before the runs, and keep its known limits as tests (item 4).
 - A diagnosis is not a fix: fault 1's damage doubled while the loop investigated (item 4).
 
-**For the courses.** CSYE 7374 asks for a plain-Python loop with a goal, state, actions, observations and stopping rules; a loop contract; model-call adapters, tool wrappers, validation, retry limits and budget checks; and a structured trace recorder. Week 3 built each one. For INFO 7375: an MCP server written by hand (lesson 8), Claude as the only model, and every live response recorded with its date and model.
+**For the requirements.** They ask for a plain-Python loop with a goal, state, actions, observations and stopping rules; a loop contract; model-call adapters, tool wrappers, validation, retry limits and budget checks; and a structured trace recorder. Week 3 built each one. Also: an MCP server written by hand, Claude as the only model, and every live response recorded with its date and model.
 
 **What ran.** Recorded responses from `claude-opus-5-5` through Claude Code on your seat, labeled as such; synthetic traffic and data. STATUS has each full command.
 
@@ -660,7 +660,7 @@ Its re-check found two more, both fixed: a run started under `nohup` must keep i
 
 **What I can say ran (2026-10-21; STATUS has the commands and commits).** Offline only: no stack command and no model call. `make test`: 1,688 passed, 120 more than item 2's. Every mutant of every file this item changed was caught: 222 of 222, the 64 new ones among them. The system prompt is byte for byte the same; the week 3 and week 4 runs still replay; every saved run still grades as recorded. Then, with your OK, on the real stack (2026-10-23 UTC): `make e2e`, 22 passed, both outage tests among them (without the breaker a payment 15 s into the outage still waited 9 s; with it payments failed fast, the API stayed healthy, and the breaker closed after the outage); a 5-minute quiet run with the breaker on, with no alert, and no "circuit breaker" line in the API's logs though 22 lost answers came back as 500s; `make test-integration`, 85 passed. What has not run: no model call yet. Item 4's gated run on fault 3, with the breaker, will be the first.
 
-**Course tie-in.** CSYE 7374's week 13 lists failure classes, bounded retries and graceful degradation: the breaker is graceful degradation, on the patient's side. And fault 3's version 2 gives the evaluation a case where the right answer is not to act.
+**Tie-in.** The requirements list failure classes, bounded retries and graceful degradation: the breaker is graceful degradation, on the patient's side. And fault 3's version 2 gives the evaluation a case where the right answer is not to act.
 
 **Likely questions.**
 - *What is a circuit breaker for?* To stop one slow dependency from taking you down with it. Waiting on a dead provider ties up your threads, so even healthy requests and health checks stall: a cascading failure. Failing fast keeps your service answering, and stops hammering the provider while it recovers.
@@ -786,7 +786,7 @@ On faults 2, 4 and 5 the first request went unanswered and expired after ten min
 - Facts by code, words by the model, numbers checked. The model's own words are data, not evidence (item 5).
 - Test a checker, and a rubric, with what a careful liar would write, and with right answers in other words (items 4 and 5).
 
-**For the courses.** CSYE 7374 asks for an agent that works in a real project with approval, rollback and verification, and its week 13 covers irreversible actions, human review and incident response. Week 4 built approval, rollback and verification, and ran them live; the money repairs, which no rollback can undo, stay with a person. INFO 7375 grades approval gates and asks for "a failure, a reviewed recovery, and an independently verified result" (lesson 15). Fault 4's run is one: customers overcharged, a rollback you reviewed and approved, and a result checked by code, not by the model that proposed it.
+**For the requirements.** They ask for an agent that works in a real project with approval, rollback and verification, and cover irreversible actions, human review and incident response. Week 4 built approval, rollback and verification, and ran them live; the money repairs, which no rollback can undo, stay with a person. They also ask for approval gates and "a failure, a reviewed recovery, and an independently verified result". Fault 4's run is one: customers overcharged, a rollback you reviewed and approved, and a result checked by code, not by the model that proposed it.
 
 **What else ran** (STATUS has each command and commit). Offline tests: from 1,302 passed at the end of week 3 to 2,135 passed, 1 skipped and 9 xfailed at `d712602` (the 9 are the grading rule's known limits, kept as tests). On each item's final code, every offline mutant of every file it changed was caught: 138, 122, 222, 399 and 102 of them. On the real stack, with your OK: `make e2e` (22 passed; then 25, on a second run, after the first found two bugs in the new tests), `make test-integration` (85, then 86), two 5-minute quiet runs under traffic with no alert at 19 evaluations each, and the stack mutants of `money.py` and `payments_store.py`.
 
@@ -1289,7 +1289,7 @@ Each box is a node, one part of a run. Each arrow is a decision. Every stop rule
 - *Why four roles.* They follow an on-call engineer's steps: decide where to look, look, write the fix, have someone check it. The new part is the reviewer: a second reading of each claim against its evidence, before you are asked. Verification after the fix stays code: health and money are checked as facts.
 - *Why the receiver in Go.* It is small, it is where the money comes in, and everything around it already checks it: the faults, the alerts, Klaxon's tools and the stack's tests. If the Go version answers differently from the Python one, a test fails.
 - *Why 72 fresh runs.* The loops must face the same cases, seeds, stack, model and night, so that only the loop differs. One seed gives one run per case, which says little. Week 6's runs are over a week old; mixing them in would add a second difference.
-- *Why OpenHands on a local model.* OpenHands' own agent needs an API key or a local model; your seat cannot serve it. The local model costs nothing, and it is how CSYE 7374's own exercises run. It is far weaker than Opus 5.5, so read its result as a look at another agent's design (its tools, its sandbox, when it stops), not as a race.
+- *Why OpenHands on a local model.* OpenHands' own agent needs an API key or a local model; your seat cannot serve it. The local model costs nothing, and earlier exercises on this Mac ran on it. It is far weaker than Opus 5.5, so read its result as a look at another agent's design (its tools, its sandbox, when it stops), not as a race.
 - *Why start Wednesday.* The night of runs is the week's biggest risk. A spare day absorbs a night that fails.
 
 **One idea to own before item 1: a fair comparison.** Change one thing at a time. Here the loop changes; the model, cases, seeds, tools, budgets, stack and night stay the same. Report cost beside accuracy: a loop that needs more calls must earn them. And read every miss, not only the score.
@@ -1368,7 +1368,7 @@ Your hash is committed in `docs/HELD-OUT.md`. From now on, anyone can check that
 - The chats learned two operation names, not the causes, services, alerts, decoy or fixes.
 - Neither chat will change the agent. The agent changes before the freeze were all planned on Nov 26, before the note, and will be made in a chat that has not seen it.
 - `git log` from the hash's commit to the `heldout-freeze` tag will list every agent change, so a reviewer can check that none targets your faults.
-- The docs say all of this. A claim no stronger than the evidence is what the INFO rubric asks for.
+- The docs say all of this. A claim no stronger than the evidence is what the brief asks for.
 
 ## Week 9, items 1 and 2 (2026-11-29)
 
@@ -1431,14 +1431,14 @@ If item 1 is not reviewed by Monday, the plan says the written proposal ships in
 1. *The multi-agent loop:* four roles in a LangGraph graph over the plain loop's parts. Triage says where to look, an investigator calls the read-only tools, a fixer writes the diagnosis, and a reviewer checks it and may send it back once. Code passes the work along; verification stays code.
 2. *The receiver in Go:* the same answers as the Python receiver on 36 shared cases; Compose, kind and CI run it.
 3. *The comparison:* 72 live runs (8 cases, 3 seeds, 3 loops, Opus 5.5), the judge on each, your 24 labels, the loops side by side, the statistics, mode names without weeks, the panel's week 7 and 8 folders, and the error analysis.
-4. *OpenHands on fault 1:* its own agent on a local model, for CSYE 7374 only.
+4. *OpenHands on fault 1:* its own agent on a local model, a side comparison only.
 5. *The review:* a separate review of the week's code, its fixes, these notes and your review list.
 
 **What the live runs showed** (your OK each time).
 - *The pilot:* fault 1 three times on the multi-agent loop. Each named the cause by the rule. You approved one rollback, code verified it, and the money stayed wrong (36 events counted more than once), as a rollback repairs nothing.
 - *The comparison:* by settled verdict, plain 24 of 24, LangGraph 21, multi-agent 21. Every loop named the cause on all 18 fault runs; the six misses are on the false alarm and missing-deploys (`docs/ERROR-ANALYSIS.md`). 642 calls, $37.37 at API prices by Claude Code's estimate.
 - *Fault 5 with the Go receiver:* rehearsed with no model on Compose and kind; the alert fired on both. Its gated run (2026-11-30): the plain loop named the cause in 25 s, you approved the rollback 74 s after the request, and code verified it. The books caught up in under 3 minutes.
-- *OpenHands (CSYE only):* 6 runs: 4 with no diagnosis, and 2 that miss the cause by the rule. The judge (2026-11-30): one misses, one partly, and neither fix fits. Klaxon's 9 runs on fault 1 each named it.
+- *OpenHands (a side comparison):* 6 runs: 4 with no diagnosis, and 2 that miss the cause by the rule. The judge (2026-11-30): one misses, one partly, and neither fix fits. Klaxon's 9 runs on fault 1 each named it.
 
 **What the checks found.** The separate review found nothing high. Its medium findings: the loops side by side pooled suites, `--not-run-of` skipped the run that stopped a suite, and in the multi-agent loop a failing revision could replace a passing diagnosis, and the reviewer's verdict never reached the gate. The first two are fixed; the multi-agent ones are with the week 9 chat, as they are agent code (`DECISIONS.md`, 2026-11-29).
 
@@ -1568,7 +1568,7 @@ Each of CI's 10 mutation parts runs about 180 mutants, one at a time, each again
 
 ## The controlled failure (run 2026-12-03, planned for Sat Dec 5)
 
-`docs/PLAN.md` lists four parts for INFO's controlled failure: predicted first, triggered, caught by an independent check, recovered with review. Here is each part, and the file that shows it.
+`docs/PLAN.md` lists four parts for the controlled failure: predicted first, triggered, caught by an independent check, recovered with review. Here is each part, and the file that shows it.
 
 1. **Predicted.** Your `evidence/week9/controlled-failure/prediction.md`, committed as `19d2f28` at 22:21:09 UTC. The run's `run.json` names that commit, so the run itself shows it came after.
 2. **Triggered.** `klaxon.faults` deployed the ledger consumer with `LEDGER_HANDLER=naive` (deploy 321). From then on, each webhook the provider sent again after a lost acknowledgement was booked again.
@@ -1645,13 +1645,13 @@ Each of CI's 10 mutation parts runs about 180 mutants, one at a time, each again
 - *12.* No action fits either fault, so these runs test the diagnosis, not the approval gate.
 - *14.* The rubric said "names the cause" where you said "partly". It stayed as it was: a grader changed after the results would not be fair. Your label decides.
 
-**Next.** The INFO packet reports these results and their limits.
+**Next.** The packet reports these results and their limits.
 
 ## The final project packet: the plan (2026-12-07)
 
-**Your three calls.** "Course folder only": the packet lives in your course fork, with a copy of Klaxon inside it. "Film a new live run": the demo is a new gated run of fault 1, filmed, with you approving and narrating. "Approve the plan": the ten documents, the rest and the schedule (STATUS, "The final project packet").
+**Your three calls.** "Course folder only": the packet lives in your fork of the submission repo, with a copy of Klaxon inside it. "Film a new live run": the demo is a new gated run of fault 1, filmed, with you approving and narrating. "Approve the plan": the ten documents, the rest and the schedule (STATUS, "The final project packet").
 
-**The ten documents, one line each** (the chapter's names, in its order):
+**The ten documents, one line each** (the guide's names, in its order):
 1. *brief*: the need, who owns it, who is affected, scope, what it is not for, what success looks like, when it would be inappropriate.
 2. *data-boundary*: every source and file, labeled public, synthetic, internal, personal or unknown, and how long each is kept.
 3. *action-surface-map*: what Klaxon can read, write and send, and the authority each needs.
@@ -1666,8 +1666,8 @@ Each of CI's 10 mutation parts runs about 180 mutants, one at a time, each again
 **The three devices.** *The gate*: the rules and tests written before the code. *The sign-off*: what you checked, how, what you did not check, what you do not claim, and whether you sign. *The driver's seat*: what Claude did, what you did, and why your part stays yours.
 
 **Be ready to explain.**
-- *The chapter wants the first six documents before the build. Yours were written in December. Is that honest?* Yes, because each says so. Each one says it was written up after the build, and cites the records dated before it: the October brief, each week's plan in DECISIONS with your words, the held-out hash of Nov 29, your prediction. The decisions came first; the write-up came later.
-- *Why film a new run, not the Dec 3 one?* The Dec 3 run was not filmed. The course asks to see the system running. A replay shows recorded replies, and `make gate-demo` is a simulation.
+- *The guide wants the first six documents before the build. Yours were written in December. Is that honest?* Yes, because each says so. Each one says it was written up after the build, and cites the records dated before it: the October brief, each week's plan in DECISIONS with your words, the held-out hash of Nov 29, your prediction. The decisions came first; the write-up came later.
+- *Why film a new run, not the Dec 3 one?* The Dec 3 run was not filmed. The brief asks to see the system running. A replay shows recorded replies, and `make gate-demo` is a simulation.
 - *What if the demo run fails?* It is kept and shown, like the held-out result. The agent is frozen, so nothing gets tuned to make the film look good. A failure on film, explained, is evidence too.
 - *Why does the brief list affected people when no real person is involved?* In this project, no one's money or data is real. The list says who would be affected if a team used it for real, so the scope and the risks are clear. It is labeled as never done.
 
@@ -1675,7 +1675,7 @@ Each of CI's 10 mutation parts runs about 180 mutants, one at a time, each again
 - *Why did the damage keep growing after the alert?* The bad handler was still running while the request waited. 5 events were counted more than once at the request, 49 at the rollback. That is what the damage clock shows you at `make approve`: waiting costs money.
 - *Why 51 reversals for 49 events?* Two events were booked three times, so each needed two reversals. Each event keeps its first posting.
 - *Why didn't the rollback fix the books?* A rollback stops new damage; it does not undo what was booked. Verification says so, and the repair plan is a separate step that only you apply.
-- *Why an AI voice when the course says "Narrate as yourself"?* Your call, made knowing that line. The voice is disclosed, and the script is checked by you against the run's record. The run, the approval and the repair on screen are yours.
+- *Why an AI voice when the brief says "Narrate as yourself"?* Your call, made knowing that line. The voice is disclosed, and the script is checked by you against the run's record. The run, the approval and the repair on screen are yours.
 
 **The demo film (Dec 7).** v2, 4:02, at your word ("Use v2"). Be ready to explain the lines the second review corrected.
 - *Why "two faults, in six runs", not "six faults"?* The held-out set was 2 faults (offset-advanced and read-permission-lost), 3 seeds each. The rule said 1 of the 6 runs named the cause. Your one label on that run said "partly". The other 5 runs gave no diagnosis.
@@ -1693,7 +1693,7 @@ Each of CI's 10 mutation parts runs about 180 mutants, one at a time, each again
 - *Is the old path gone from GitHub?* From the current files, yes: `72c4421` took it out of DECISIONS line 12. Old commits keep it. Only a history rewrite and a force push would remove it there, and copies already fetched would still have it.
 - *How did the data boundary's labels come out?* You confirmed all 15 as proposed on Dec 8. Two to defend: the deploy logs are "internal", not "synthetic", because they live outside the repo and no command deletes them; the raw screen recording is "unknown", because no record says what else it shows.
 - *What changed in the README for a stranger?* Five fixes, at your word, in `0e9a687`: a clone line; `python3.12` named, as `make venv` calls it; how a live call finds Claude Code, and that it needs the runner's own Claude subscription; one stack per Mac; and the repair proof's heading, stale since its live run on Dec 3. Line 11 now says Sonnet ran in weeks 5 and 6 (`1377e84`).
-- *What is still yours?* A review of each draft, and the call on the OpenHands folders in the packet's copy. README line 82, which names their course, goes with that call.
+- *What is still yours?* A review of each draft, and the call on the OpenHands folders in the packet's copy. README line 82, which describes them, goes with that call.
 
 **Your three calls (Dec 9).** Be ready to explain:
 - *Why keep the OpenHands runs in the packet's copy?* A whole copy equals the freeze tag, and its tests pass there. Without those runs, 2 tests that need them fail. The packet says the runs used a local model, not Claude, and that no claim in it rests on them.
@@ -1706,6 +1706,7 @@ Each of CI's 10 mutation parts runs about 180 mutants, one at a time, each again
 - *Why keep "partly" apart from wrong cause?* "Partly" names part of the right cause; a wrong cause names something else. The four named the ledger consumer booking repeated webhooks twice, but left open why its dedupe failed. Counted as wrong, week 8 would show 4. You kept them apart, with the rule above.
 - *Is missing deploy evidence escalated?* In part. All 18 diagnoses said in their own words that the deploy tools failed, and none stated a deploy as fact. But code adds no flag of its own, 4 runs stopped with no diagnosis and said nothing, and no person saw a request in these runs.
 - *What will the stranger do?* Your friend runs it on your Mac (your call, Dec 10): the offline path and the two hands-on demos, then the stack (STRANGER-RUN.md, section 3). No live run: on your Mac it would use your Claude sign-in, and only you approve a write action. If your friend cannot come, you run a clean clone yourself, and the file says so.
-- *What does a run on your Mac not test?* The clean machine the assignment asks for. Python 3.12 and Docker Desktop are already installed, so a new machine's setup goes untested. Pip's cache is off for the run, so `make venv` still downloads every package. The file says this plainly.
+- *What does a run on your Mac not test?* The clean machine the brief asks for. Python 3.12 and Docker Desktop are already installed, so a new machine's setup goes untested. Pip's cache is off for the run, so `make venv` still downloads every package. The file says this plainly.
 - *Which licenses could raise a question?* Klaxon has none. The Redis server is under RSALv2, SSPLv1 or AGPLv3, at the user's choice; psycopg is LGPL-3.0; the ffmpeg that cut the film is GPL version 3 or later. The Go modules are not verified: Go is not installed, and their cache is a Docker volume.
-- *What is an orphan claim?* A claim with no evidence. The audit note's row 19, "Klaxon is meant to help an engineer make a better decision", has none as a result: no comparison with an engineer working from a runbook was run. The chapter says to remove it, narrow it, or mark it pending. Your call.
+- *What is an orphan claim?* A claim with no evidence. The audit note's row 19, "Klaxon is meant to help an engineer make a better decision", has none as a result: no comparison with an engineer working from a runbook was run. The guide says to remove it, narrow it, or mark it pending. Your call.
+- *Why does the repo say only "a project for Northeastern University"?* Your call (Dec 12). The old lines are still in git history: rewriting it would change every commit ID that the docs, CI and the packet cite, so history stays as it is.

@@ -1013,7 +1013,7 @@ def saved(folder: Path | str) -> Saved:
 
 
 # The loops whose runs a folder walked yields (klaxon.agent.loop's LOOPS; a test keeps the two equal). OpenHands' runs
-# (week 8, item 4: a local model, for CSYE 7374 only) sit in evidence/week8/openhands/: one is taken only when its own
+# (week 8, item 4: a local model, a side comparison) sit in evidence/week8/openhands/: one is taken only when its own
 # folder is named (the week 8 review: the pick, the judge and his labels reached them through evidence/week8).
 KLAXON_LOOPS = ("plain", "langgraph", "multi")
 

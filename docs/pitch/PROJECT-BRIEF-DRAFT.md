@@ -1,6 +1,6 @@
 # Project brief draft: Klaxon
 
-> **Superseded.** This is the working draft from 2026-10-09, kept for the record. The brief that was submitted is in the course repo (`fall-2026/aravind-s/final-project-film/PROJECT-BRIEF.md`). Some lines here are out of date, for example "double charge" (now "posted twice") and K8sGPT (dropped); see `docs/DECISIONS.md`.
+> **Superseded.** This is the working draft from 2026-10-09, kept for the record. The brief that was submitted is kept outside this repo. Some lines here are out of date, for example "double charge" (now "posted twice") and K8sGPT (dropped); see `docs/DECISIONS.md`.
 
 Working draft, 2026-10-09, from the planning session. Items in [brackets] were open at the time; the submitted brief settled them.
 
@@ -35,7 +35,7 @@ One-line version: Klaxon saves a payments on-call engineer from approving a fix 
 
 ## 4. What does it prove about you?
 
-Course skills:
+Agent skills:
 - **Prompt contracts:** the diagnosis has a fixed format that is validated before anything runs.
 - **Verification:** health checks and money checks after every fix.
 - **Agent loops:** bounded, with budgets, stop conditions and an approval gate.

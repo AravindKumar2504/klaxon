@@ -1,4 +1,4 @@
-"""OpenHands' own agent on one saved task, in its own Docker sandbox, on a local model (week 8, item 4; CSYE 7374 only).
+"""OpenHands' own agent on one saved task, in its own Docker sandbox, on a local model (week 8, item 4; a side comparison).
 
 Run by klaxon.openhands_task in OpenHands' own venv (.venv-openhands: make openhands-venv), never by Klaxon's tests:
 
