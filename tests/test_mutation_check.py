@@ -3,6 +3,8 @@
 Week 4 found that --help stopped with an IndexError: the script read its first two arguments as folders."""
 
 import importlib.util
+import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -202,3 +204,136 @@ def test_the_shard_is_not_read_as_a_file_for_only(args, tmp_path):
     done = run(str(tmp_path / "repo"), str(tmp_path / "work"), *args)
     assert done.returncode == 2
     assert done.stdout.strip() == "no mutants for: no/such.py"  # not "--shard, 1/2, no/such.py"
+
+
+# 2026-12-14: each test run starts from the copy as it was made. Three mutants make a test save a run in the copy's
+# evidence/week4, and the tests that read the saved runs then failed for every later mutant of the run.
+
+LEFTOVER = "2026-12-14T000000Z_fault-run_provider-outage"  # named as a gated run's folder is
+
+
+def a_small_repo(repo: Path) -> Path:
+    """A repo with every file and folder the runner copies, code with two lines to break, and one saved run."""
+    repo.mkdir()
+    listed = re.search(r"for item in \((.*?)\):", SCRIPT.read_text(), re.DOTALL).group(1)
+    for item in re.findall(r'"([^"]+)"', listed):
+        if item in {"compose.yaml", "pyproject.toml", "Makefile", ".gitignore"}:
+            (repo / item).write_text("")
+        else:
+            (repo / item).mkdir()
+    (repo / "src" / "klaxon").mkdir()
+    (repo / "src" / "klaxon" / "__init__.py").write_text("")
+    (repo / "src" / "klaxon" / "runs.py").write_text('FOLDER = "given"\nUNREAD = 1\n')
+    (repo / "evidence" / "week4" / "saved-run").mkdir(parents=True)
+    (repo / "evidence" / "week4" / "saved-run" / "run.json").write_text("{}")
+    (repo / ".venv" / "bin").mkdir(parents=True)
+    (repo / ".venv" / "bin" / "python").symlink_to(sys.executable)  # for the check that the copy is the code tested
+    return repo
+
+
+def test_one_mutants_leftovers_never_reach_the_next(monkeypatch, tmp_path, capsys):
+    runner = load_runner()
+    repo, work = a_small_repo(tmp_path / "repo"), tmp_path / "work"
+    runs, unread = "src/klaxon/runs.py", "a line no test reads"
+    broken = [("a run's folder ignores --evidence-dir", runs, 'FOLDER = "given"', 'FOLDER = "week4"', False)]
+    monkeypatch.setattr(runner, "MUTANTS", [*broken, (unread, runs, "UNREAD = 1", "UNREAD = 2", False)])
+    stale = Path("src", "klaxon", "__pycache__", "runs.cpython-312.pyc")  # an earlier test run's, in the repo
+    (repo / stale).parent.mkdir()
+    (repo / stale).write_bytes(b"")
+    starts = []
+
+    def the_tests(copy: Path, python: str, integration: bool) -> subprocess.CompletedProcess:
+        # Stand-ins for the suite: a test of where a run is saved, and one that reads every saved run.
+        week4 = copy / "evidence" / "week4"
+        starts.append(sorted(path.name for path in week4.iterdir()))
+        if 'FOLDER = "week4"' in (copy / runs).read_text():  # its test saves a run in the copy's week 4 folder
+            (week4 / LEFTOVER).mkdir()
+            (week4 / LEFTOVER / "run.json").write_text("{}")
+            return subprocess.CompletedProcess([], 1, "FAILED tests/test_runs.py::test_a_run_is_saved_as_asked\n", "")
+        if starts[-1] != ["saved-run"]:
+            return subprocess.CompletedProcess([], 1, "FAILED tests/test_runs.py::test_each_saved_run_reads\n", "")
+        return subprocess.CompletedProcess([], 0, "2 passed\n", "")
+
+    monkeypatch.setattr(runner, "run_tests", the_tests)
+    monkeypatch.setattr(sys, "argv", ["mutation_check.py", str(repo), str(work)])
+    assert runner.main() == 1  # the second survives: no test reads the line it breaks
+    assert starts == [["saved-run"]] * 3  # the baseline and each mutant started from the copy as it was made
+    assert not (work / stale).exists()  # the copy leaves out bytecode caches
+    assert capsys.readouterr().out.splitlines() == [
+        "baseline passes (offline)",
+        "caught    a run's folder ignores --evidence-dir  FAILED tests/test_runs.py::test_a_run_is_saved_as_asked",
+        f"          removed evidence/week4/{LEFTOVER}/",
+        f"SURVIVED  {unread}  ",
+        "",
+        "1 of 2 deliberate breaks caught",
+    ]
+
+
+def test_after_a_run_the_copy_is_put_back_as_it_was_made(tmp_path):
+    runner = load_runner()
+    repo, work = a_small_repo(tmp_path / "repo"), tmp_path / "work"
+    shutil.copytree(repo, work, ignore=shutil.ignore_patterns(".venv"))
+    made = runner.listing(work)
+    (work / "evidence" / "week4" / LEFTOVER).mkdir()  # what a run might leave: a run saved in week 4's folder,
+    (work / "evidence" / "week4" / LEFTOVER / "run.json").write_text("{}")
+    (work / "src" / "klaxon" / "stray.txt").write_text("left")  # a file anywhere else, a bytecode cache,
+    (work / "src" / "klaxon" / "__pycache__").mkdir()
+    (work / "src" / "klaxon" / "__pycache__" / "runs.cpython-312.pyc").write_bytes(b"")
+    (work / "evidence" / "week4" / "saved-run" / "run.json").write_text('{"changed": true}')  # a saved run changed,
+    (work / "src" / "klaxon" / "runs.py").unlink()  # code removed, and an empty folder too
+    (work / "docker").rmdir()
+    assert runner.put_back(work, repo, made) == [
+        f"removed evidence/week4/{LEFTOVER}/",
+        "removed src/klaxon/stray.txt",
+        "put back docker/",
+        "put back evidence/week4/saved-run/run.json",
+        "put back src/klaxon/runs.py",
+    ]
+    assert runner.listing(work) == made
+    assert (work / "evidence" / "week4" / "saved-run" / "run.json").read_text() == "{}"
+    assert runner.put_back(work, repo, made) == []
+
+
+def test_the_run_stops_when_the_copy_cannot_be_put_back(monkeypatch, tmp_path, capsys):
+    runner = load_runner()
+    repo, work = a_small_repo(tmp_path / "repo"), tmp_path / "work"
+    saved = Path("evidence", "week4", "saved-run", "run.json")
+    monkeypatch.setattr(runner, "MUTANTS", [("a line", "src/klaxon/runs.py", "UNREAD = 1", "UNREAD = 2", False)])
+
+    def the_tests(copy: Path, python: str, integration: bool) -> subprocess.CompletedProcess:
+        (copy / saved).write_text('{"changed": true}')  # a run changes a saved run in the copy,
+        (repo / saved).write_text('{"edited": true}')  # and someone edits it in the repo meanwhile
+        return subprocess.CompletedProcess([], 0, "1 passed\n", "")
+
+    monkeypatch.setattr(runner, "run_tests", the_tests)
+    monkeypatch.setattr(sys, "argv", ["mutation_check.py", str(repo), str(work)])
+    assert runner.main() == 2
+    assert capsys.readouterr().out.splitlines() == [
+        "baseline passes (offline)",
+        f"STOPPED   the copy cannot be put back as it was made: {saved.as_posix()} changed in {repo} after the copy"
+        " was made",
+    ]
+
+
+def test_a_broken_go_mutants_leftovers_are_removed_too(monkeypatch, tmp_path, capsys):
+    runner = load_runner()
+    repo, work = a_small_repo(tmp_path / "repo"), tmp_path / "work"
+    (repo / "go" / "main.go").write_text("package main\n")
+    monkeypatch.setattr(runner, "MUTANTS", [("a Go line", "go/main.go", "package main", "package mian", False)])
+
+    def make_test_go(copy: Path) -> subprocess.CompletedProcess:
+        if "mian" not in (copy / "go" / "main.go").read_text():
+            return subprocess.CompletedProcess([], 0, "ok  \tklaxon/receiver\t0.5s\n", "")
+        (copy / "go" / "build.log").write_text("")  # a run of a mutant that does not build leaves a file
+        return subprocess.CompletedProcess([], 1, "./main.go:1:9: syntax error\n", "")
+
+    monkeypatch.setattr(runner, "run_go_tests", make_test_go)
+    monkeypatch.setattr(sys, "argv", ["mutation_check.py", str(repo), str(work)])
+    assert runner.main() == 2
+    assert capsys.readouterr().out.splitlines() == [
+        "baseline passes (go)",
+        "BROKEN    a Go line",
+        "          removed go/build.log",
+        "Go mutants that do not build, or that gofmt or go vet refuses:",
+        "  a Go line: ./main.go:1:9: syntax error",
+    ]

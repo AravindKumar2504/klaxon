@@ -1454,3 +1454,18 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
 - **What stays as it was:** his quoted words ("Course folder only"), the commit subjects quoted in `HISTORY.md`, and git history. Older commits and the `heldout-freeze` tag still hold the old lines; rewriting them would change every commit ID that these docs, CI and the packet cite.
 - **Defaults, beyond his picks:** the new words. "A side comparison" for the OpenHands runs; "the Claude-only results" for what they stay out of; "the submission repo" and "the submission worktree" for where the packet lives; "the brief", "the guide" and "the friction log" for the packet's own instructions and log.
 - **"Yes, commit and push"** (Aravind, 2026-12-12 UTC, Sat Dec 12 in the afternoon, Boston time; asked "Commit the cleanup and push it to main, along with 9509980?"): this commit and `9509980` pushed to `main`, a fast-forward from `cd6bbe2`. Before it: `make lint` clean, 4349 tests passed, and a scan of both commits' added lines found no local path, user name or email address.
+
+## 2026-12-14 (the mutation runner's clean copy)
+
+- **"Yes, apply it"** (Aravind, 2026-12-14 UTC, Sun Dec 13 in the evening, Boston time): the fix as shown to him, on a new local branch from `main`, `mutation-clean-copy`. Each test run of `scripts/mutation_check.py` starts from the copy as it was made (STATUS, known gap 23).
+- **Defaults, for his review:**
+  1. The copy is put back after every test run, the baselines' too, and anywhere in it, not only under `evidence/`.
+  2. A change is found by each path's mode, size and modification time, listed once when the copy is made. Contents are not compared.
+  3. What a run changed or deleted is copied again from the repo, as the copy was. No second, clean copy is kept. If the repo's file is no longer the one copied, the run stops with exit 2.
+  4. Bytecode caches are not copied, and are removed after each run without a line: an unbroken run of the offline suite leaves 22 of them.
+  5. The broken file's times are put back with its text, so it lists as it was made and gets no line.
+  6. One line per path, under the mutant's line: "removed" for what a run added (a folder once, with a trailing /), "put back" for what it changed or deleted.
+  7. As before, the runner has no mutants of its own. 4 new tests check it, and 12 breaks of the new code, made by hand, each made at least one of them fail.
+  8. The three mutants stay as they are: what their tests save is now removed after each run.
+  9. A full run of the list with the fix is not part of this change.
+- **"Yes, commit locally"** (Aravind, 2026-12-14 UTC, Sun Dec 13 in the evening, Boston time; asked "Commit it locally on mutation-clean-copy, without pushing?"): committed on `mutation-clean-copy`, not pushed.

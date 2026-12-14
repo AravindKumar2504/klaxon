@@ -4,6 +4,10 @@ A test suite that still passes when the code is broken proves nothing. Each "mut
 replaces one piece of code with a plausible mistake (commit before booking, answer 200 when
 Kafka did not confirm, trust Redis alone, ...). The copy lives in WORKDIR, so the repo itself
 is never touched. A mutant is "caught" when at least one test fails.
+Each test run starts from the copy as it was made (2026-12-14). After every run, what it added
+to the copy is removed, and what it changed or removed is copied again from REPO, with a line
+for each path. Bytecode caches (__pycache__) are left out of the copy, and removed after each
+run without a line.
 
 Usage: python scripts/mutation_check.py REPO WORKDIR [--with-stack | --stack-only] [--shard K/N] [--only FILE ...]    (or: make mutants)
 Offline mutants run the offline suite. --with-stack also runs the mutants that need the
@@ -15,11 +19,14 @@ i % N == K - 1. So N runs side by side, as in CI, run each mutant once (week 7).
 The Go receiver's mutants (week 8: files ending in .go) run make test-go on the copy instead: gofmt, go vet and go
 test in the official golang image, so they need Docker. Only a failing Go test catches one: a Go mutant that does not
 build, or that gofmt or go vet refuses, is a broken mutant, and the run stops with exit 2.
-Exit 0 when every mutant is caught, 1 when one survives, 2 when the unbroken copy fails.
+Exit 0 when every mutant is caught, 1 when one survives, 2 when the unbroken copy fails, or when
+the copy cannot be put back as it was made (a file it needs changed in REPO during the run).
 """
 
+import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -5331,6 +5338,81 @@ def suite_of(mutant: tuple) -> str:
     return "integration" if mutant[4] else "offline"
 
 
+# 2026-12-14: a test run can leave files in the copy, and the next mutants' tests ran on them. Three mutants make a test
+# save a run in the copy's evidence/week4. The tests that read the saved runs then failed for every later mutant of the
+# run, whatever it broke, and with -x that failure counted it caught. So each test run starts from the copy as made.
+BYTECODE = "__pycache__"  # not copied, and removed after each run without a line: the tests' child processes write it
+
+
+def fingerprint(info: os.stat_result) -> tuple[int, int, int]:
+    """A file's mode, size and modification time: enough to tell that it changed."""
+    return info.st_mode, info.st_size, info.st_mtime_ns
+
+
+def listing(work: Path) -> dict[str, tuple[int, int, int] | None]:
+    """Each path in the copy, from its top: None for a folder, else its fingerprint. A link is listed, never followed."""
+    found = {}
+    for top, folders, files in os.walk(work):
+        for name in folders + files:
+            path = Path(top, name)
+            info = path.lstat()
+            found[path.relative_to(work).as_posix()] = None if stat.S_ISDIR(info.st_mode) else fingerprint(info)
+    return found
+
+
+def remove(path: Path) -> None:
+    """Delete a file, a link (never what it points to) or a folder with all it holds."""
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path)
+    else:
+        path.unlink(missing_ok=True)
+
+
+def put_back(work: Path, repo: Path, made: dict[str, tuple[int, int, int] | None]) -> list[str]:
+    """Put the copy back as it was made (made: its listing then). Remove what a test run added, and copy again from
+    the repo what it changed or removed. Returns a line for each path, bytecode caches aside. Raises ValueError when
+    the repo's file is no longer the one that was copied: the copy cannot then be put back as it was made."""
+    now = listing(work)
+    done, removed = [], []
+    for rel in sorted(set(now) - set(made)):  # a folder sorts before what it holds, and takes it along
+        if any(rel.startswith(folder + "/") for folder in removed):
+            continue
+        remove(work / rel)
+        if now[rel] is None:
+            removed.append(rel)
+        if BYTECODE not in rel.split("/"):
+            done.append(f"removed {rel}{'/' if now[rel] is None else ''}")
+    for rel, was in sorted(made.items()):
+        if rel in now and now[rel] == was:
+            continue
+        path = work / rel
+        if was is None:  # a folder: gone, or something else in its place
+            remove(path)
+            path.mkdir(parents=True, exist_ok=True)
+        else:
+            source = repo / rel
+            if not source.is_file() or fingerprint(source.stat()) != was:
+                raise ValueError(f"{rel} changed in {repo} after the copy was made")
+            remove(path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source, path)
+        done.append(f"put back {rel}{'/' if was is None else ''}")
+    return done
+
+
+def put_back_and_print(work: Path, repo: Path, made: dict[str, tuple[int, int, int] | None]) -> bool:
+    """Put the copy back as it was made after a test run, and print a line for each path. False when it cannot, with
+    the reason printed: the run then stops, as the next tests would not start from the copy as made."""
+    try:
+        done = put_back(work, repo, made)
+    except ValueError as exc:
+        print(f"STOPPED   the copy cannot be put back as it was made: {exc}")
+        return False
+    for line in done:
+        print(f"          {line}")
+    return True
+
+
 USAGE = (
     "usage: python scripts/mutation_check.py REPO WORKDIR [--with-stack | --stack-only] [--shard K/N] [--only FILE ...]"
 )
@@ -5374,7 +5456,11 @@ def main() -> int:
     for item in ("src", "tests", "docker", "deploy", "evidence", "requirements", "scripts", "compose.yaml",
                  "pyproject.toml", "Makefile", ".gitignore", "go", ".github", "experiments"):
         src = repo / item
-        (shutil.copytree if src.is_dir() else shutil.copy2)(src, work / item)
+        if src.is_dir():
+            shutil.copytree(src, work / item, ignore=shutil.ignore_patterns(BYTECODE))
+        else:
+            shutil.copy2(src, work / item)
+    made = listing(work)  # the copy as it was made: each test run below starts from it (2026-12-14)
 
     check = subprocess.run(
         [python, "-c", "import klaxon, sys; print(klaxon.__file__)"],
@@ -5403,6 +5489,8 @@ def main() -> int:
             print(f"baseline FAILED ({suite}):\n{(baseline.stdout + baseline.stderr)[-3000:]}")
             return 2
         print(f"baseline passes ({suite})")
+        if not put_back_and_print(work, repo, made):
+            return 2
 
     survived, broken = [], []
     for mutant in selected:
@@ -5410,16 +5498,20 @@ def main() -> int:
         path = work / file
         original = path.read_text()
         assert original.count(old) == 1, f"{name}: the text to break is not found exactly once in {file}"
+        times = path.stat()
         path.write_text(original.replace(old, new))
         try:
             result = run_go_tests(work) if suite_of(mutant) == "go" else run_tests(work, python, integration)
         finally:
             path.write_text(original)
+            os.utime(path, ns=(times.st_atime_ns, times.st_mtime_ns))  # its times too, so it lists as it was made
         if suite_of(mutant) == "go":
             killed = go_test_failed(result)
             if result.returncode != 0 and not killed:  # not caught by a test: it did not build or pass gofmt or vet
                 broken.append(f"{name}: {(result.stdout + result.stderr).strip()[-300:]}")
                 print(f"BROKEN    {name}")
+                if not put_back_and_print(work, repo, made):
+                    return 2
                 continue
             failing = next((line.strip() for line in result.stdout.splitlines() if "--- FAIL" in line), "")
         else:
@@ -5428,6 +5520,8 @@ def main() -> int:
         print(f"{'caught  ' if killed else 'SURVIVED'}  {name}  {failing[:150]}")
         if not killed:
             survived.append(name)
+        if not put_back_and_print(work, repo, made):
+            return 2
     if broken:
         print("Go mutants that do not build, or that gofmt or go vet refuses:\n  " + "\n  ".join(broken))
         return 2
