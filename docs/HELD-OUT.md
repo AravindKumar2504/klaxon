@@ -48,3 +48,5 @@ The final packet asks for "a held-out set": cases set aside before anything was 
 | Committed (UTC) | SHA-256 of the private file | Faults in it |
 |---|---|---|
 | 2026-11-29 | `5df480e04433c65cc8e78a32e855736c947b558f3a81be64af928510eca925c5` | not stated |
+
+On 2026-12-12 one line of `src/klaxon/agent/mcp_server.py`, in its opening docstring, was reworded to name nothing narrower than Northeastern University (`78d8bff`). No code under `src/klaxon/agent/` has changed since the tag: `git diff heldout-freeze -- src/klaxon/agent` shows only that line.
