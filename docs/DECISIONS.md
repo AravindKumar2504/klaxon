@@ -1482,3 +1482,7 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
 ## 2026-12-15 (the mutation runner's clean copy, pushed)
 
 - **"Yes, push it"** (Aravind, 2026-12-15 UTC, Tue Dec 15 just after midnight, Boston time; asked "Push the runner fix to main on GitHub before the Dec 18 freeze?"): `main` moved from `78d8bff` to `3ee192d` (then `9ce6d80` and `6d81596`, before the commit messages were reworded) and was pushed at 05:12 UTC. `make test` (4353 passed, 2 skipped, 117 deselected, 10 xfailed) and `make lint` passed first. CI run 49469068097 passed.
+
+## 2026-12-16 (the full mutation run with the clean copy)
+
+- **"Yes, start it"** (Aravind, 2026-12-16 UTC, Wed Dec 16 at 2:42 a.m., Boston time; asked "Start the full mutation rerun on GitHub now?"): a by-hand CI run of the whole list on `main` at `bf4c9b8`. Run 49746260692 passed, with all 1,897 mutants caught. STATUS gives the result in known gap 23's last sentence and in the runner section's "His calls" line, both edited in place (lines 519 and 1322), and in a note at its end. Line 1154 keeps the Dec 3 run as it was reported: gap 23 already says what that count could not show.

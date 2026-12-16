@@ -1722,3 +1722,11 @@ A mutant counts as caught when any test fails, so a catch means something only w
 - *Why no line for `__pycache__`?* The tests' child processes write bytecode on every run, 22 files in an unbroken one. A line for each would bury the lines that matter. They are still removed.
 - *Does it change any earlier number?* Not by itself. Every full run since 2026-11-09 had one or more of these mutants, so some catches may have come after a leftover. In CI's run of 2026-12-03, 118 of the 1,738 mutants judged by pytest ran after one of them in their part. Only a new full run can show whether any of them survives.
 - *How is this different from Dec 4's false catch?* On Dec 4, one new mutant was changed so its test saved its run elsewhere. That fixed one mutant. This fixes the runner, for any mutant and any file in the copy.
+
+## The full mutation run with the clean copy (2026-12-16)
+
+Be ready to explain:
+- *What did the full run show?* With the clean copy, all 1,897 mutants on the list were caught (CI run 49746260692, on `main` at `bf4c9b8`). None survived. So no survivor was hiding behind known gap 23's leftovers.
+- *Did the three mutants still leave folders?* Yes, one each. The runner removed each folder and printed its line. The 155 mutants after them started from the copy as made, and all were caught.
+- *Does the Dec 3 count of 1,834 still hold?* Every mutant of that run is in this one, and all were caught: 1,833 by the same name, and one changed for rubric version 5. The list has 63 more since, so today's count is 1,897 of 1,897.
+- *What does it still not show?* What a test writes outside the copy, such as in the home folder.
