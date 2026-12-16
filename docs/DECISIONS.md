@@ -1486,3 +1486,8 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
 ## 2026-12-16 (the full mutation run with the clean copy)
 
 - **"Yes, start it"** (Aravind, 2026-12-16 UTC, Wed Dec 16 at 2:42 a.m., Boston time; asked "Start the full mutation rerun on GitHub now?"): a by-hand CI run of the whole list on `main` at `bf4c9b8`. Run 49746260692 passed, with all 1,897 mutants caught. STATUS gives the result in known gap 23's last sentence and in the runner section's "His calls" line, both edited in place (lines 519 and 1322), and in a note at its end. Line 1154 keeps the Dec 3 run as it was reported: gap 23 already says what that count could not show.
+
+## 2026-12-16 (two pushes to main)
+
+- **"Yes, push"** (Aravind, 2026-12-16 UTC, Wed Dec 16 in the morning, Boston time): `44e8a0f` was pushed on top of `bf4c9b8` at 15:37 UTC. It edits README line 141 in place: "939 ways" became "1,897 ways". CI run 49835147276 passed.
+- **"Yes, push it"** (Aravind, 2026-12-16 UTC, Wed Dec 16 at 10:49 a.m., Boston time; asked "Push c933298 to main on GitHub?"): `c933298`, the full mutation run's note, was pushed on top of `44e8a0f` at 15:49 UTC. `make test` (4354 passed, 2 skipped, 117 deselected, 10 xfailed) and `make lint` passed first. CI run 49837813554 passed.
