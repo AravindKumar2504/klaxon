@@ -8,7 +8,7 @@ Aravind Sundaravadivelu designed and built Klaxon, a project for Northeastern Un
 
 All data is synthetic, and the payment provider is a simulator. Klaxon acts only on its own local demo system, and every action that changes something needs a person's approval.
 
-**What it has done.** Live runs on Opus 5.5 (and, in weeks 5 and 6, Sonnet 5.5), through Claude Code on Aravind's seat; each run's files are in `evidence/`.
+**What it has done.** Live runs on Opus 5.5 (and, in weeks 5 and 6, Sonnet 5.5), through Claude Code on Aravind's seat; each run's files are in `evidence/`. On its one held-out test (2026-12-04), two faults Aravind wrote and kept out of the repo, none of the 6 runs named the cause by his labels, and 5 of them ended on a diagnosis refused for going over its length limit ([docs/HELD-OUT.md](docs/HELD-OUT.md); [the report](evidence/heldout/report.md)).
 
 - **Six known faults, gated** (week 4). Each diagnosis named the fault's recorded cause, by a keyword rule written before the runs. Aravind approved five rollbacks, and code verified each. On the provider outage, Klaxon rightly asked for nothing.
 - **A first evaluation** (week 5). 48 runs: 8 cases, 3 seeds each, on two models. Opus named the cause in 22 of its 24 runs by the rule, and in 21 by Claude as a judge.

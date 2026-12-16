@@ -31,7 +31,7 @@ One-line version: Klaxon saves a payments on-call engineer from approving a fix 
 
 - **Target role:** new-grad software engineer, backend or infrastructure, at a big tech or fintech company.
 - **Reader:** a hiring manager or senior engineer looking at his GitHub.
-- **First sixty seconds:** the top of the README shows one incident from alert to diagnosis (with evidence), to an approved fix, to the money check passing. One command (`make demo`) replays a recorded, dated Claude run with no API key and re-runs the checks live on their machine. Then they see the evaluation table.
+- **First sixty seconds:** the top of the README shows one incident from alert to diagnosis (with evidence), to an approved fix, to the money check passing. One command (`make demo`) replays a recorded, dated Claude run with no API key and re-runs the checks live on their machine. Then they see the evaluation table. (Note, 2026-12-16: no `make demo` target was built. `make replay-run RUN=<run folder>` replays a recorded, dated run offline, with no key, and checks that it reproduces; `make gate-demo` and `make repair-demo` show the gate and the repair offline.)
 
 ## 4. What does it prove about you?
 
