@@ -146,12 +146,12 @@ The seven live commands, `make claude-check`, `investigate`, `investigate-fault`
 | `make claude-check` | one tiny live call to Claude on Aravind's seat ("Reply with the word ok"), saved to `evidence/week3/` |
 | `make loop-prompt ALERT='...'` | print exactly what the loop tells the model for an alert (the system prompt and the first turn); calls no model |
 | `make investigate ALERT='...'` | one live run of the loop: Claude on Aravind's seat, read-only tools on the running stack (`STEPS=`, `TOOL_CALLS=`, `TIME_LIMIT=` seconds); saves the trace, the model's replies and the tool results to a folder in `evidence/week3/` |
-| `make replay-run RUN=...` | replay a recorded run offline, from its folder, and check every step reproduces |
+| `make replay-run RUN=...` | replay a recorded run offline, from its folder, and check every step reproduces (`RUN=` is one run's own folder, the one holding its `trace.jsonl`, such as `evidence/demo/2026-12-07T230102Z_gated-run_duplicate-delivery`) |
 | `make alerts` | the alert rules read the running stack once and print what they read (`WATCH=` seconds to keep evaluating); reads only |
 | `make alerts-under-traffic` | traffic with no fault, the rules evaluated again and again: they must stay quiet (`MINUTES=5`, `RATE=3`); writes evidence to `evidence/week4/` |
 | `make investigate-fault FAULT=...` | one gated live run on a fault: traffic, the fault, the alert, the loop on Aravind's seat, offered `rollback_deploy`; if it names it, the gate waits for `make approve`, an approved rollback is verified, then the fault is cleared (`STEPS=`, `TOOL_CALLS=`, `TIME_LIMIT=`; `NO_ACTIONS=1`: diagnosis only, as in week 3); needs his OK each time, and a fresh stack (`make reset`, `make up`) |
 | `make rehearse-fault FAULT=...` | a fault under traffic and the alert rules, with no model: which alert fires, when, and its text, saved to `evidence/week4/`; needs his OK (the stack is shared) |
-| `make grade-run RUN=...` | compare a fault run's diagnosis with the fault's recorded cause, by the rule; offline |
+| `make grade-run RUN=...` | compare a fault run's diagnosis with the fault's recorded cause, by the rule; offline (the same run folders as `make replay-run`) |
 | `make postmortem-facts RUN=...` | the facts of a gated run's postmortem, filled in by code from its saved evidence, and the exact prompt; calls nothing |
 | `make postmortem RUN=...` | one live draft of a gated run's postmortem on Aravind's seat, its numbers checked, saved beside the run's evidence; needs his OK each time, and never overwrites one |
 | `make replay-postmortem RUN=...` | replay a recorded postmortem draft offline, and check the page comes out the same |
@@ -172,7 +172,7 @@ The seven live commands, `make claude-check`, `investigate`, `investigate-fault`
 | `make repair-apply RUN=...` | in your own terminal: show a run's proven repair plan, and apply it by typing its id: one transaction as `ledger_writer`, refused on any difference from the plan (week 9) |
 | `make repair-undo RUN=...` | in your own terminal: undo a repair applied with `make repair-apply`, by typing the plan's id: each reversed posting is posted again |
 | `make repair-demo` | the repair proof, then `make repair-apply`'s and `make repair-undo`'s own code, offline, on the first piece's made-up books in memory; you type the plan's id |
-| `make gate-demo` | the approval gate, offline: a made-up stack and a diagnosis written by hand ask to roll back, while a damage clock saves made-up readings; answer with `make approve` in a second terminal |
+| `make gate-demo` | the approval gate, offline: a made-up stack and a diagnosis written by hand ask to roll back, while a damage clock saves made-up readings; answer with `make approve` in a second terminal, in the same folder |
 | `make traffic` | synthetic customers until Ctrl-C (`RATE=2` payments per second, `DURATION=` seconds, `SEED=7`) |
 | `make check-under-traffic` | the money check again and again while traffic flows (`CHECKS=20`, `RATE=5`); writes evidence to `evidence/week2/` |
 | `make faults` | the faults, their causes, their expected symptoms and their remedies |
