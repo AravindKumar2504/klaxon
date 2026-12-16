@@ -1478,3 +1478,7 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
 - **His calls for the push** (Aravind, 2026-12-15 UTC): no pull request, so `main` moves to this commit; the four old review branches on GitHub, all merged into `main`, are deleted; the repo's description becomes "An AI on-call engineer for a payments system: it diagnoses incidents, fixes them with human approval, and checks that the money is right. A project for Northeastern University."; older versions of files keep their wording.
 - **Two lines corrected:** STATUS's "His calls later" now gives the calls made; the film's line said a second review "read every frame", while it read 35 chosen frames, and v2 was checked again at one frame a second (242 frames).
 - **The Dec 12 run's note** moved from the top of STATUS to its end, so no line below its old place moved. Its two commits now come after the runner fix (`3ee192d`), which changed only the mutation runner and its tests, and added text at the ends of three docs; the run itself was made at `78d8bff`.
+
+## 2026-12-15 (the mutation runner's clean copy, pushed)
+
+- **"Yes, push it"** (Aravind, 2026-12-15 UTC, Tue Dec 15 just after midnight, Boston time; asked "Push the runner fix to main on GitHub before the Dec 18 freeze?"): `main` moved from `78d8bff` to `3ee192d` (then `9ce6d80` and `6d81596`, before the commit messages were reworded) and was pushed at 05:12 UTC. `make test` (4353 passed, 2 skipped, 117 deselected, 10 xfailed) and `make lint` passed first. CI run 49469068097 passed.
