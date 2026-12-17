@@ -43,6 +43,13 @@ spec:
     spec:
       enableServiceLinks: false
       shareProcessNamespace: true # Compose's init: true (see 10-fake-provider.yaml)
+      # Restricted (Pod Security), as compose.yaml's user and security_opt: its image's own user and group, and the
+      # runtime's seccomp profile.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: webhook-receiver
           image: klaxon-receiver:dev
@@ -66,6 +73,12 @@ spec:
             - { name: WEBHOOK_SECRET_VERSION, value: v1 }
           ports:
             - { name: http, containerPort: 8000 }
+          # compose.yaml's read_only, cap_drop and no-new-privileges: nothing in the image can be changed (it
+          # writes no file), no capability, no way to gain one.
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
           # compose.yaml's health check (see 10-postgres.yaml for how its timings carry over): the binary asks itself.
           startupProbe:
             exec:

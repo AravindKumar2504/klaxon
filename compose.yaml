@@ -20,6 +20,14 @@ x-patient-service: &patient-service
     dockerfile: docker/patient.Dockerfile
   restart: unless-stopped
   init: true # a small PID 1 that passes SIGTERM on, so `docker compose stop` shuts services down cleanly
+  # Locked down (2026-12-16), as their pods on kind are (deploy/kind): the image's own user, by number; nothing in the
+  # image can be changed (the one place they write is /tmp, in memory, besides the provider's own volume); no Linux
+  # capability, and no way to gain one. tests/test_cluster.py compares each setting with kind's.
+  user: "10001"
+  read_only: true
+  tmpfs: ["/tmp:size=16m"]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
 
 # Where our services send traces, metrics and logs (OpenTelemetry, over OTLP/HTTP). The fake
 # provider gets none of this: it stands for an outside company, whose internals we would not see.
@@ -40,6 +48,11 @@ x-http-health: &http-health
 services:
   postgres:
     image: postgres:18.6-alpine
+    # Started as the image's postgres user (70:70), which its entrypoint would switch to: never as root. No capability,
+    # no way to gain one, as on kind.
+    user: "70:70"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     environment:
       POSTGRES_DB: klaxon
       POSTGRES_USER: postgres
@@ -66,6 +79,10 @@ services:
 
   redis:
     image: redis:8.8.3-alpine
+    # Started as the image's redis user (999:1000), which its entrypoint would switch to, as postgres.
+    user: "999:1000"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     # No persistence on purpose: Redis is the fast path for idempotency keys, and a
     # restart that forgets every key must still be safe (PostgreSQL guards them).
     # noeviction: never drop a key silently to make room.
@@ -82,6 +99,9 @@ services:
 
   kafka:
     image: apache/kafka:4.3.1
+    user: "1000:1000" # the image's own appuser, by number, as on kind
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     environment:
       # One node that is both broker and controller. KRaft mode: no ZooKeeper.
       CLUSTER_ID: xAezRtFwTCi18RbNJqimUQ
@@ -132,6 +152,9 @@ services:
 
   kafka-init:
     image: apache/kafka:4.3.1
+    user: "1000:1000" # as Kafka's
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     depends_on:
       kafka:
         condition: service_healthy
@@ -187,6 +210,11 @@ services:
       dockerfile: docker/receiver.Dockerfile
     restart: unless-stopped
     init: true
+    # Locked down as our Python services are (above): its image's own user and group, and it writes no file at all.
+    user: "10001:10001"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     # The settings Klaxon's recent_deploys tool may show of this service: the behavior settings a deploy changes
     # (klaxon.patient.deploys), comma-separated; kind's pod template says the same (tests/test_cluster.py). The tool
     # never shows a URL, a password or a secret, even one named here.
@@ -312,6 +340,9 @@ services:
   # (traces), Loki (logs) and Grafana, in one container. Klaxon will read these to investigate.
   otel-lgtm:
     image: grafana/otel-lgtm:0.34.0
+    # The one container that runs as root: its official image does, and documents no other user. It keeps the
+    # capabilities a container gets by default, but may never gain more (deploy/kind/10-otel-lgtm.yaml, the same).
+    security_opt: ["no-new-privileges:true"]
     environment:
       # Sign in to Grafana (the defaults above). The image would let anyone on this Mac in as Admin.
       GF_AUTH_ANONYMOUS_ENABLED: "false"

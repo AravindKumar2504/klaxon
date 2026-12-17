@@ -67,7 +67,7 @@ client -> payments API -> fake provider (charges; keeps its own books)
 
 - `src/klaxon/agent/graph.py`: the same loop as a LangGraph graph. Six nodes, each calling the plain loop's own code; every stop rule is an edge to the end. `LOOP=langgraph` picks it. LangGraph is an optional, pinned extra, and the loop refuses to run while LangSmith tracing is on.
 - `deploy/kind/`, `src/klaxon/patient/cluster.py`: the payments system on a local kind cluster, from Klaxon's own manifests, and each fault as a rollout. On kind, Klaxon's two docker tools read pods and rollouts through `klaxon-reader`, an account that can only read.
-- `deploy/kind/02-klaxon-rollback.yaml`, `cluster.py`, `verify.py`: Klaxon's rollback on kind, after a typed approval, through `klaxon-rollback`: one JSON patch that Kubernetes refuses whole if the Deployment changed. Kubernetes limits the account to our four Deployments; Klaxon's code limits what the patch changes. Verification on kind: every rollout done and every pod ready, the rules quiet, then the money.
+- `deploy/kind/02-klaxon-rollback.yaml`, `cluster.py`, `verify.py`: Klaxon's rollback on kind, after a typed approval, through `klaxon-rollback`: one JSON patch that Kubernetes refuses whole if the Deployment changed. Kubernetes limits the account to our four Deployments, and an admission policy limits each update to the values of the settings the Deployment declares (since Dec 16; `make test-kind` asks the cluster). Klaxon's code limits those values to the known ones. Verification on kind: every rollout done and every pod ready, the rules quiet, then the money.
 
 ### The web panel and CI (week 7)
 
@@ -138,7 +138,7 @@ The seven live commands, `make claude-check`, `investigate`, `investigate-fault`
 | `make up` / `make down` / `make reset` | start the stack and wait until healthy / stop it / stop it and delete its data (after pulling a change to `docker/postgres/`, such as week 2's refund grants, `make reset` once: the database's roles and grants are made only on a new volume, and the payment confirmer refuses to start without them) |
 | `make test-integration` | tests against the running stack's PostgreSQL and Kafka |
 | `make e2e` | resets the stack and drives it end to end (about ten minutes: its 25 tests took 10 min 27 s on 2026-10-24 UTC) |
-| `make mutants` | breaks the code on purpose 1,897 ways (the list in `scripts/mutation_check.py`), on a copy, and checks a test notices each one |
+| `make mutants` | breaks the code on purpose 1,929 ways (the list in `scripts/mutation_check.py`), on a copy, and checks a test notices each one |
 | `make check` | the money check against the running stack (exit 0 pass, 1 fail, 2 could not run) |
 | `make tools` | list Klaxon's read-only tools, the ones its MCP server serves |
 | `make tool NAME=recent_deploys ARGS='{}'` | call one tool against the running stack and print what it returns |

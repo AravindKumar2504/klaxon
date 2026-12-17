@@ -1,15 +1,16 @@
 # Klaxon's one write on the cluster (week 6, item 4): an approved rollback of one of our four services. Kubernetes
 # enforces which objects: a token of klaxon-rollback can get, watch and patch those four Deployments, named, and read
 # ReplicaSets to find the revision that runs. No create, no delete, no other workload, no direct access to a pod, a
-# Secret or a ConfigMap, no other namespace. It does not enforce which fields: a patch may change any part of those
-# Deployments' pod template (its image, a Secret it reads, a privileged container: the namespace sets no Pod Security
-# level), so what a rollback changes is held by Klaxon's own code alone (cluster.ClusterDeployer._patch: the known
-# settings' values, nothing else). So it guards against Klaxon's code going wrong, not against another process on this
+# Secret or a ConfigMap, no other namespace. Since 2026-12-16 it enforces which fields too, with the admission policy
+# at the end of this file: an update by klaxon-rollback may change the values of the behavior settings its Deployment
+# declares, and nothing else. Before, a patch could change any part of those Deployments' pod template (its image, a
+# Secret it reads, a privileged container), and only Klaxon's own code held a rollback to those values
+# (cluster.ClusterDeployer._patch). Both guard against Klaxon's code going wrong, not against another process on this
 # Mac, which could read the admin kubeconfig beside its token (week 6, item 5: the separate review's finding 1).
 # Only the approval gate uses it, after Aravind's typed approval (make approve); the loop and its tools never get it
-# (they read as klaxon-reader, 01-klaxon-access.yaml). The harness keeps the cluster's admin access. make kind-up
-# applies this file with the access file; each gated run on kind is given a token of klaxon-rollback that lasts an
-# hour (.kind/, not committed).
+# (they read as klaxon-reader, 01-klaxon-access.yaml). The harness keeps the cluster's admin access, and the policy
+# does not bind it. make kind-up applies this file with the access file; each gated run on kind is given a token of
+# klaxon-rollback that lasts an hour (.kind/, not committed).
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -48,3 +49,147 @@ subjects:
   - kind: ServiceAccount
     name: klaxon-rollback
     namespace: klaxon
+---
+# What a rollback may change (2026-12-16): Kubernetes' own check, in the API server, before anything is saved. It reads
+# each update by klaxon-rollback, and only those. The Deployment must stay exactly as it was, but for the values of the
+# settings its pod template declares (klaxon.behavior-settings, as the Deployment declared them before the update),
+# each still a plain value. That is all Klaxon's rollback patch changes (cluster.ClusterDeployer._patch). CEL compares
+# the fields one by one, by name: every field of Kubernetes v1.37's Deployment spec, pod spec and container
+# (cluster.yaml pins the node image to v1.37.0). A field left out of these lists would be one a rollback could change,
+# and a misspelled one would compare nothing: tests/test_rollback_on_kind.py checks the names against v1.37.0's
+# published API, and tests/kind/ against the cluster's own. failurePolicy Fail: when the check cannot run, the update
+# is refused.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: klaxon-rollback-settings-only
+  labels: { app.kubernetes.io/name: klaxon-rollback, app.kubernetes.io/part-of: klaxon }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["UPDATE"] # a patch is an update; klaxon-rollback may not create or delete (its Role, above)
+        resources: ["deployments"]
+  matchConditions:
+    - name: klaxon-rollback-only
+      expression: request.userInfo.username == "system:serviceaccount:klaxon:klaxon-rollback"
+  variables:
+    - name: declared # the settings a rollback may change, as the Deployment declared them before this update
+      expression: >-
+        oldObject.spec.template.?metadata.?annotations[?"klaxon.behavior-settings"].orValue("").split(",")
+    - name: old
+      expression: oldObject.spec.template.spec
+    - name: new
+      expression: object.spec.template.spec
+  validations:
+    - expression: >-
+        object.metadata.?labels == oldObject.metadata.?labels &&
+        object.metadata.?annotations == oldObject.metadata.?annotations &&
+        object.metadata.?finalizers == oldObject.metadata.?finalizers &&
+        object.metadata.?ownerReferences == oldObject.metadata.?ownerReferences
+      message: klaxon-rollback may not change the Deployment's labels, annotations, finalizers or owners
+      reason: Forbidden
+    - expression: >-
+        object.spec.?minReadySeconds == oldObject.spec.?minReadySeconds &&
+        object.spec.?paused == oldObject.spec.?paused &&
+        object.spec.?progressDeadlineSeconds == oldObject.spec.?progressDeadlineSeconds &&
+        object.spec.?replicas == oldObject.spec.?replicas &&
+        object.spec.?revisionHistoryLimit == oldObject.spec.?revisionHistoryLimit &&
+        object.spec.?selector == oldObject.spec.?selector &&
+        object.spec.?strategy == oldObject.spec.?strategy
+      message: klaxon-rollback may change only the Deployment's pod template
+      reason: Forbidden
+    - expression: object.spec.template.?metadata == oldObject.spec.template.?metadata
+      message: klaxon-rollback may not change the pod template's labels or annotations
+      reason: Forbidden
+    - expression: >-
+        variables.new.?activeDeadlineSeconds == variables.old.?activeDeadlineSeconds &&
+        variables.new.?affinity == variables.old.?affinity &&
+        variables.new.?automountServiceAccountToken == variables.old.?automountServiceAccountToken &&
+        variables.new.?dnsConfig == variables.old.?dnsConfig &&
+        variables.new.?dnsPolicy == variables.old.?dnsPolicy &&
+        variables.new.?enableServiceLinks == variables.old.?enableServiceLinks &&
+        variables.new.?ephemeralContainers == variables.old.?ephemeralContainers &&
+        variables.new.?evictionResponders == variables.old.?evictionResponders &&
+        variables.new.?hostAliases == variables.old.?hostAliases &&
+        variables.new.?hostIPC == variables.old.?hostIPC &&
+        variables.new.?hostNetwork == variables.old.?hostNetwork &&
+        variables.new.?hostPID == variables.old.?hostPID &&
+        variables.new.?hostUsers == variables.old.?hostUsers &&
+        variables.new.?hostname == variables.old.?hostname &&
+        variables.new.?hostnameOverride == variables.old.?hostnameOverride &&
+        variables.new.?imagePullSecrets == variables.old.?imagePullSecrets &&
+        variables.new.?initContainers == variables.old.?initContainers &&
+        variables.new.?nodeName == variables.old.?nodeName &&
+        variables.new.?nodeSelector == variables.old.?nodeSelector &&
+        variables.new.?os == variables.old.?os &&
+        variables.new.?overhead == variables.old.?overhead &&
+        variables.new.?preemptionPolicy == variables.old.?preemptionPolicy &&
+        variables.new.?priority == variables.old.?priority &&
+        variables.new.?priorityClassName == variables.old.?priorityClassName &&
+        variables.new.?readinessGates == variables.old.?readinessGates &&
+        variables.new.?resourceClaims == variables.old.?resourceClaims &&
+        variables.new.?resources == variables.old.?resources &&
+        variables.new.?restartPolicy == variables.old.?restartPolicy &&
+        variables.new.?runtimeClassName == variables.old.?runtimeClassName &&
+        variables.new.?schedulerName == variables.old.?schedulerName &&
+        variables.new.?schedulingGates == variables.old.?schedulingGates &&
+        variables.new.?schedulingGroup == variables.old.?schedulingGroup &&
+        variables.new.?securityContext == variables.old.?securityContext &&
+        variables.new.?serviceAccount == variables.old.?serviceAccount &&
+        variables.new.?serviceAccountName == variables.old.?serviceAccountName &&
+        variables.new.?setHostnameAsFQDN == variables.old.?setHostnameAsFQDN &&
+        variables.new.?shareProcessNamespace == variables.old.?shareProcessNamespace &&
+        variables.new.?subdomain == variables.old.?subdomain &&
+        variables.new.?terminationGracePeriodSeconds == variables.old.?terminationGracePeriodSeconds &&
+        variables.new.?tolerations == variables.old.?tolerations &&
+        variables.new.?topologySpreadConstraints == variables.old.?topologySpreadConstraints &&
+        variables.new.?volumes == variables.old.?volumes
+      message: klaxon-rollback may change only the pod's containers
+      reason: Forbidden
+    - expression: >-
+        variables.new.containers.map(c, c.name) == variables.old.containers.map(c, c.name) &&
+        variables.old.containers.all(o, variables.new.containers.exists(n, n.name == o.name &&
+        n.?args == o.?args &&
+        n.?command == o.?command &&
+        n.?envFrom == o.?envFrom &&
+        n.?image == o.?image &&
+        n.?imagePullPolicy == o.?imagePullPolicy &&
+        n.?lifecycle == o.?lifecycle &&
+        n.?livenessProbe == o.?livenessProbe &&
+        n.?ports == o.?ports &&
+        n.?readinessProbe == o.?readinessProbe &&
+        n.?resizePolicy == o.?resizePolicy &&
+        n.?resources == o.?resources &&
+        n.?restartPolicy == o.?restartPolicy &&
+        n.?restartPolicyRules == o.?restartPolicyRules &&
+        n.?securityContext == o.?securityContext &&
+        n.?startupProbe == o.?startupProbe &&
+        n.?stdin == o.?stdin &&
+        n.?stdinOnce == o.?stdinOnce &&
+        n.?terminationMessagePath == o.?terminationMessagePath &&
+        n.?terminationMessagePolicy == o.?terminationMessagePolicy &&
+        n.?tty == o.?tty &&
+        n.?volumeDevices == o.?volumeDevices &&
+        n.?volumeMounts == o.?volumeMounts &&
+        n.?workingDir == o.?workingDir))
+      message: klaxon-rollback may change only the containers' environment
+      reason: Forbidden
+    - expression: >-
+        variables.old.containers.all(o, variables.new.containers.exists(n, n.name == o.name &&
+        n.?env.orValue([]).map(e, e.name) == o.?env.orValue([]).map(e, e.name) &&
+        n.?env.orValue([]).all(e, o.?env.orValue([]).exists(p, p.name == e.name &&
+        p.?valueFrom == e.?valueFrom && (p.?value == e.?value || e.name in variables.declared)))))
+      message: klaxon-rollback may change only the values of the settings its Deployment declares
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: klaxon-rollback-settings-only
+  labels: { app.kubernetes.io/name: klaxon-rollback, app.kubernetes.io/part-of: klaxon }
+spec:
+  policyName: klaxon-rollback-settings-only
+  validationActions: [Deny] # refuse: never only warn, never only record

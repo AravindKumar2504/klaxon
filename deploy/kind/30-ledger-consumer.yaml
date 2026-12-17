@@ -21,6 +21,12 @@ spec:
     spec:
       enableServiceLinks: false
       shareProcessNamespace: true # Compose's init: true (see 10-fake-provider.yaml)
+      # Restricted (Pod Security), as compose.yaml's user and security_opt: our image's own user, by number, so
+      # Kubernetes can check it is not root (the image names it klaxon), and the runtime's seccomp profile.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: ledger-consumer
           image: klaxon-patient:dev
@@ -41,6 +47,14 @@ spec:
             - { name: LEDGER_HANDLER, value: idempotent }
             - { name: BAD_EVENTS, value: dead_letter } # retry is the known-bad baseline: an unreadable message forever
             - { name: HEARTBEAT_PATH, value: /tmp/ledger-consumer.heartbeat }
+          # compose.yaml's read_only, cap_drop and no-new-privileges: nothing in the image can be changed, no
+          # capability, no way to gain one.
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp } # compose.yaml's tmpfs: in memory, 16 MiB at most
           # compose.yaml's health check: healthy while the poll loop keeps touching its heartbeat file. That means
           # "the loop is alive", not "it is consuming": lag is the consuming signal. (See 10-postgres.yaml for how
           # its timings carry over.)
@@ -56,3 +70,5 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 3
+      volumes:
+        - { name: tmp, emptyDir: { medium: Memory, sizeLimit: 16Mi } }

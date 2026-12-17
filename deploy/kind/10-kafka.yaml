@@ -50,6 +50,13 @@ spec:
       # The image turns every KAFKA_* variable into a setting: Kubernetes' KAFKA_HOST_PORT-style service variables
       # would become settings too. None here, so the environment is compose.yaml's, exactly.
       enableServiceLinks: false
+      # Restricted (Pod Security), as compose.yaml's user: the image's own appuser (1000:1000), by number,
+      # so Kubernetes can check it is not root (the image names it).
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: kafka
           image: apache/kafka:4.3.1
@@ -81,6 +88,10 @@ spec:
             - { name: controller, containerPort: 9093 }
             - { name: external, containerPort: 9094 }
             - { name: services, containerPort: 9095 }
+          # compose.yaml's cap_drop and no-new-privileges: no capability, no way to gain one.
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
           volumeMounts:
             - { name: kafkadata, mountPath: /var/lib/kafka/data }
           # compose.yaml's health check (see 10-postgres.yaml for how its timings carry over).

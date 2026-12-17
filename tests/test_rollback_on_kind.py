@@ -2,12 +2,14 @@
 
 Its second account and what Kubernetes lets it change; its token; the rollback planned from kind's deploy log and run
 through that account only, with the gate unchanged; verification's health on kind; and a gated run's wiring on kind.
-Against item 3's made-up kubectl and cluster (tests.test_cluster): not a cluster. Kubernetes' own refusals (its RBAC)
-cannot be checked offline: they are checked live, with Aravind's OK.
+Against item 3's made-up kubectl and cluster (tests.test_cluster): not a cluster. Since 2026-12-16, also the admission
+policy that says which fields the account may change, read as text. Kubernetes' own refusals (its RBAC, that policy)
+cannot be checked offline: they are checked live (tests/kind/, make test-kind), with Aravind's OK.
 """
 
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -15,14 +17,14 @@ from pathlib import Path
 import pytest
 
 from klaxon import fault_runs
-from klaxon.agent import actions, gate, verify
+from klaxon.agent import actions, gate, tools, verify
 from klaxon.agent.contract import FixAction
 from klaxon.agent.tools import PLATFORM_VARIABLE
 from klaxon.patient import cluster, deploys
 from tests.agent.test_gate import act, events, made_up_diagnosis
 from tests.agent.test_verify import Clock, rounds_of
 from tests.test_alerts import Readings
-from tests.test_cluster import DOCS, GOOD_API, OBJECTS, SERVER, Fake, MadeUpCluster
+from tests.test_cluster import DOCS, GOOD_API, KIND, OBJECTS, SERVER, Fake, MadeUpCluster
 from tests.test_fault_runs import World, patch_command
 
 REPO = cluster.REPO
@@ -56,9 +58,10 @@ def test_klaxons_rollback_may_only_get_watch_and_patch_our_four_deployments_and_
     subject = {"kind": "ServiceAccount", "name": cluster.ROLLBACK, "namespace": cluster.NAMESPACE}
     assert binding["subjects"] == [subject]
     assert ROLLBACK["ServiceAccount"]["automountServiceAccountToken"] is False  # no pod ever runs with it
-    names = {doc["metadata"]["name"] for doc in ROLLBACK.values()}
-    assert names == {cluster.ROLLBACK} and {doc["metadata"]["namespace"] for doc in ROLLBACK.values()} == {"klaxon"}
-    assert not [o for o in OBJECTS if o["kind"] in ("ClusterRole", "ClusterRoleBinding")]  # nothing cluster-wide
+    access = [ROLLBACK[kind] for kind in ("ServiceAccount", "Role", "RoleBinding")]
+    names = {doc["metadata"]["name"] for doc in access}
+    assert names == {cluster.ROLLBACK} and {doc["metadata"]["namespace"] for doc in access} == {"klaxon"}
+    assert not [o for o in OBJECTS if o["kind"] in ("ClusterRole", "ClusterRoleBinding")]  # no access cluster-wide
 
 
 def test_the_tools_account_is_not_the_rollbacks_and_neither_is_bound_to_the_others_role():
@@ -66,6 +69,140 @@ def test_the_tools_account_is_not_the_rollbacks_and_neither_is_bound_to_the_othe
     assert cluster.READER != cluster.ROLLBACK
     assert reader["RoleBinding"]["subjects"][0]["name"] == cluster.READER
     assert ROLLBACK["RoleBinding"]["roleRef"]["name"] == cluster.ROLLBACK != reader["Role"]["metadata"]["name"]
+
+
+# What a rollback may change (2026-12-16): the API server's own check of each update by the account, an admission
+# policy (02-klaxon-rollback.yaml), read here as text. Whether Kubernetes refuses with it is checked live (tests/kind/).
+
+POLICY, BINDING = ROLLBACK["ValidatingAdmissionPolicy"], ROLLBACK["ValidatingAdmissionPolicyBinding"]
+
+
+def names(text: str) -> set[str]:
+    return set(text.split())
+
+
+# The fields of Kubernetes v1.37.0's types that the policy compares, as its published API lists them
+# (api/openapi-spec/v3/apis__apps__v1_openapi.json at the tag v1.37.0 of github.com/kubernetes/kubernetes, read on
+# 2026-12-16). tests/kind/ checks them against the cluster's own API.
+VERSION = "v1.37.0"
+FIELDS = {
+    "DeploymentSpec": names(
+        "minReadySeconds paused progressDeadlineSeconds replicas revisionHistoryLimit selector strategy template"
+    ),
+    "PodSpec": names(
+        "activeDeadlineSeconds affinity automountServiceAccountToken containers dnsConfig dnsPolicy enableServiceLinks"
+        " ephemeralContainers evictionResponders hostAliases hostIPC hostNetwork hostPID hostUsers hostname"
+        " hostnameOverride imagePullSecrets initContainers nodeName nodeSelector os overhead preemptionPolicy priority"
+        " priorityClassName readinessGates resourceClaims resources restartPolicy runtimeClassName schedulerName"
+        " schedulingGates schedulingGroup securityContext serviceAccount serviceAccountName setHostnameAsFQDN"
+        " shareProcessNamespace subdomain terminationGracePeriodSeconds tolerations topologySpreadConstraints volumes"
+    ),
+    "Container": names(
+        "args command env envFrom image imagePullPolicy lifecycle livenessProbe name ports readinessProbe resizePolicy"
+        " resources restartPolicy restartPolicyRules securityContext startupProbe stdin stdinOnce"
+        " terminationMessagePath terminationMessagePolicy tty volumeDevices volumeMounts workingDir"
+    ),
+    "EnvVar": names("name value valueFrom"),
+    "ObjectMeta": names(
+        "annotations creationTimestamp deletionGracePeriodSeconds deletionTimestamp finalizers generateName generation"
+        " labels managedFields name namespace ownerReferences resourceVersion selfLink uid"
+    ),
+}
+METADATA = ("labels", "annotations", "finalizers", "ownerReferences")  # the Deployment's own that may not change
+# The rest of its metadata the API server sets itself, or does nothing once the Deployment is made.
+SERVER_SET = names(
+    "creationTimestamp deletionGracePeriodSeconds deletionTimestamp generateName generation managedFields name"
+    " namespace resourceVersion selfLink uid"
+)
+# The last rule: the same variables in the same order, each read as before (from a Secret, never a plain value
+# instead), and a value changed only for a setting the Deployment declares.
+ENVIRONMENT = (
+    "variables.old.containers.all(o, variables.new.containers.exists(n, n.name == o.name && "
+    "n.?env.orValue([]).map(e, e.name) == o.?env.orValue([]).map(e, e.name) && "
+    "n.?env.orValue([]).all(e, o.?env.orValue([]).exists(p, p.name == e.name && "
+    "p.?valueFrom == e.?valueFrom && (p.?value == e.?value || e.name in variables.declared)))))"
+)
+
+
+def rules() -> list[str]:
+    """The policy's rules as they must read, made from the field lists: a field left out, misspelled or added, or
+    anything else in a rule (an || true), and the text differs."""
+    spec = sorted(FIELDS["DeploymentSpec"] - {"template"})  # the template: the rules after this one
+    pod = sorted(FIELDS["PodSpec"] - {"containers"})
+    each = sorted(FIELDS["Container"] - {"name", "env"})  # the names: the same list; the environment: the last rule
+    return [
+        " && ".join(f"object.metadata.?{field} == oldObject.metadata.?{field}" for field in METADATA),
+        " && ".join(f"object.spec.?{field} == oldObject.spec.?{field}" for field in spec),
+        "object.spec.template.?metadata == oldObject.spec.template.?metadata",
+        " && ".join(f"variables.new.?{field} == variables.old.?{field}" for field in pod),
+        "variables.new.containers.map(c, c.name) == variables.old.containers.map(c, c.name) && "
+        "variables.old.containers.all(o, variables.new.containers.exists(n, n.name == o.name && "
+        + " && ".join(f"n.?{field} == o.?{field}" for field in each)
+        + "))",
+        ENVIRONMENT,
+    ]
+
+
+def one_line(text: str) -> str:
+    return " ".join(text.split())
+
+
+def test_the_policy_reads_each_update_by_klaxon_rollback_and_refuses_when_it_cannot_check_one():
+    spec = POLICY["spec"]
+    assert POLICY["apiVersion"] == BINDING["apiVersion"] == "admissionregistration.k8s.io/v1"
+    assert set(spec) == {"failurePolicy", "matchConstraints", "matchConditions", "variables", "validations"}
+    assert spec["failurePolicy"] == "Fail"  # a rule that cannot run refuses the update: the check never fails open
+    rule = {"apiGroups": ["apps"], "apiVersions": ["v1"], "operations": ["UPDATE"], "resources": ["deployments"]}
+    assert spec["matchConstraints"] == {"resourceRules": [rule]}  # a patch is an update; its Role allows no other write
+    account = f"system:serviceaccount:{cluster.NAMESPACE}:{cluster.ROLLBACK}"
+    condition = {"name": "klaxon-rollback-only", "expression": f'request.userInfo.username == "{account}"'}
+    assert spec["matchConditions"] == [condition]  # the harness's admin access is not bound: the faults, kind-up
+    # Bound to refuse, with nothing narrower: never only a warning, never only a line in the audit log.
+    assert BINDING["metadata"]["name"] == POLICY["metadata"]["name"]
+    assert BINDING["spec"] == {"policyName": POLICY["metadata"]["name"], "validationActions": ["Deny"]}
+
+
+def test_the_policy_compares_every_field_of_kubernetes_v1_37_by_name_but_the_declared_settings_values():
+    counts = {"DeploymentSpec": 8, "PodSpec": 43, "Container": 25, "EnvVar": 3, "ObjectMeta": 15}
+    assert {kind: len(fields) for kind, fields in FIELDS.items()} == counts
+    assert set(METADATA) | SERVER_SET == FIELDS["ObjectMeta"] and not set(METADATA) & SERVER_SET
+    assert FIELDS["EnvVar"] == {"name", "value", "valueFrom"}  # what the last rule compares of each variable
+    validations = POLICY["spec"]["validations"]
+    assert [one_line(validation["expression"]) for validation in validations] == rules()
+    assert {validation["reason"] for validation in validations} == {"Forbidden"}
+    assert all(validation["message"].startswith(f"{cluster.ROLLBACK} may ") for validation in validations)
+    (node,) = KIND["nodes"]
+    assert node["image"].startswith(f"kindest/node:{VERSION}@sha256:")  # the version whose fields these are
+
+
+def test_what_a_rollback_may_change_is_what_the_deployment_declared_before_the_update():
+    variables = {variable["name"]: one_line(variable["expression"]) for variable in POLICY["spec"]["variables"]}
+    assert variables == {
+        # The Deployment as it was: an update cannot widen what it may change (the third rule refuses a change of the
+        # pod template's annotations besides).
+        "declared": f'oldObject.spec.template.?metadata.?annotations[?"{tools.SETTINGS_LABEL}"].orValue("").split(",")',
+        "old": "oldObject.spec.template.spec",
+        "new": "object.spec.template.spec",
+    }
+
+
+@pytest.mark.parametrize("service", sorted(deploys.SERVICES))
+def test_klaxons_rollback_patch_changes_only_what_the_policy_lets_it(service):
+    (deployment,) = [o for o in OBJECTS if o["kind"] == "Deployment" and o["metadata"]["name"] == service]
+    read = json.loads(json.dumps(deployment))  # as kubectl get gives it: with a resourceVersion
+    read["metadata"]["resourceVersion"] = "101"
+    wanted = {name: choices[-1] for name, (_, choices) in deploys.SERVICES[service].items()}
+    test, *steps = json.loads(cluster.ClusterDeployer._patch(service, read, wanted))
+    assert test == {"op": "test", "path": "/metadata/resourceVersion", "value": "101"}  # a test changes nothing
+    (container,) = deployment["spec"]["template"]["spec"]["containers"]
+    changed = []
+    for step in steps:
+        place = re.fullmatch(r"/spec/template/spec/containers/0/env/(\d+)/value", step["path"])
+        assert step["op"] == "replace" and place and isinstance(step["value"], str)
+        changed.append(container["env"][int(place.group(1))])
+    declared = deployment["spec"]["template"]["metadata"]["annotations"][tools.SETTINGS_LABEL].split(",")
+    assert [item["name"] for item in changed] == declared  # each declared setting's value, and nothing else
+    assert all("valueFrom" not in item for item in changed)  # plain values, which the last rule lets change
 
 
 class RollbackFake(Fake):

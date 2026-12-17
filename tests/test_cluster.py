@@ -75,6 +75,16 @@ def probe_command(test: list[str]) -> list[str]:
     return ["sh", "-c", line]
 
 
+def tmpfs(name: str) -> dict[str, str]:
+    """A compose.yaml service's folders in memory, each with its size: /tmp:size=16m is {"/tmp": "16m"}."""
+    out = {}
+    for entry in SERVICES[name].get("tmpfs") or []:
+        path, options = entry.split(":", 1)
+        (size,) = [option.removeprefix("size=") for option in options.split(",") if option.startswith("size=")]
+        out[path] = size
+    return out
+
+
 # The manifests against compose.yaml
 
 
@@ -148,7 +158,8 @@ def test_a_service_without_a_health_check_has_no_probe():
 
 @pytest.mark.parametrize("name", sorted(n for n in SERVICES if SERVICES[n].get("volumes")))
 def test_each_volume_carries_over(name):
-    mounts = {m["mountPath"]: m for m in container(name)["volumeMounts"]}
+    # A folder in memory is compose.yaml's tmpfs, not one of its volumes: compared below.
+    mounts = {m["mountPath"]: m for m in container(name)["volumeMounts"] if m["mountPath"] not in tmpfs(name)}
     claims = {c["metadata"]["name"] for c in WORKLOADS[name]["spec"].get("volumeClaimTemplates", [])}
     volumes = {v["name"]: v for v in pod(name).get("volumes", [])}
     assert len(mounts) == len(SERVICES[name]["volumes"])
@@ -168,6 +179,130 @@ def test_each_volume_carries_over(name):
         else:  # a named volume: a volume claim of the same name, in a StatefulSet
             assert WORKLOADS[name]["kind"] == "StatefulSet"
             assert mount["name"] == source and source in claims and source not in volumes
+
+
+# Locked down (2026-12-16): compose.yaml says which user runs each service, whether its files are read-only, what it
+# keeps in memory, which Linux capabilities it drops and that it may never gain privileges; its pod on kind says the
+# same in Kubernetes' words. A setting no test compares fails here, in the pod's or the container's.
+
+ROOT = {"otel-lgtm"}  # the one service that runs as root: its official image does (00-namespace.yaml)
+POD_SECURITY = {"runAsNonRoot", "runAsUser", "runAsGroup", "seccompProfile"}
+CONTAINER_SECURITY = {"allowPrivilegeEscalation", "readOnlyRootFilesystem", "capabilities"}
+
+
+def user_of(name: str) -> tuple[int, int | None] | None:
+    """compose.yaml's user, by number: "10001" is (10001, None), whose group is the image's; "70:70" is (70, 70)."""
+    user = SERVICES[name].get("user")
+    if user is None:
+        return None
+    uid, _, gid = str(user).partition(":")
+    return int(uid), int(gid) if gid else None
+
+
+@pytest.mark.parametrize("name", sorted(SERVICES))
+def test_each_runs_as_compose_yamls_user_by_number_and_only_one_as_root(name):
+    security = pod(name)["securityContext"]
+    assert set(security) <= POD_SECURITY and set(container(name).get("securityContext", {})) <= CONTAINER_SECURITY
+    if name in ROOT:
+        assert user_of(name) is None and not {"runAsNonRoot", "runAsUser", "runAsGroup"} & set(security)
+        return
+    uid, gid = user_of(name)
+    # By number: Kubernetes can tell a number is not root before it starts the container, not a name.
+    assert uid != 0 and security["runAsNonRoot"] is True
+    assert (security["runAsUser"], security.get("runAsGroup")) == (uid, gid)
+
+
+@pytest.mark.parametrize("name", sorted(SERVICES))
+def test_each_container_is_locked_down_as_compose_yaml_says(name):
+    compose, locked = SERVICES[name], container(name)["securityContext"]
+    # Compose's no-new-privileges is Kubernetes' allowPrivilegeEscalation false: every service has it.
+    assert compose["security_opt"] == ["no-new-privileges:true"] and locked["allowPrivilegeEscalation"] is False
+    assert compose.get("cap_drop") == (["ALL"] if name not in ROOT else None)
+    assert locked.get("capabilities") == ({"drop": ["ALL"]} if name not in ROOT else None)
+    assert compose.get("read_only", False) == locked.get("readOnlyRootFilesystem", False)
+    # Docker gives each container its default seccomp profile; Kubernetes gives the runtime's only when asked.
+    assert pod(name)["securityContext"]["seccompProfile"] == {"type": "RuntimeDefault"}
+
+
+def test_our_own_images_run_read_only_and_the_official_images_write_in_their_own_folders():
+    assert {name for name in SERVICES if SERVICES[name].get("read_only")} == {
+        name for name in SERVICES if SERVICES[name]["image"] in OURS
+    }
+
+
+@pytest.mark.parametrize("name", sorted(SERVICES))
+def test_what_compose_keeps_in_memory_kind_keeps_in_memory_with_the_same_limit(name):
+    mounts = {m["mountPath"]: m for m in container(name).get("volumeMounts", [])}
+    volumes = {v["name"]: v for v in pod(name).get("volumes", [])}
+    assert {path for path, m in mounts.items() if "emptyDir" in volumes.get(m["name"], {})} == set(tmpfs(name))
+    for path, size in tmpfs(name).items():
+        assert re.fullmatch(r"\d+m", size)  # Docker's m is a mebibyte, as Kubernetes' Mi
+        assert volumes[mounts[path]["name"]]["emptyDir"] == {"medium": "Memory", "sizeLimit": f"{size[:-1]}Mi"}
+        assert not mounts[path].get("readOnly", False)
+
+
+def test_our_images_users_are_the_numbers_compose_yaml_runs():
+    patient = (cluster.REPO / "docker" / "patient.Dockerfile").read_text()
+    receiver = (cluster.REPO / "docker" / "receiver.Dockerfile").read_text()
+    assert re.search(r"\buseradd --system --uid 10001 .* klaxon\b", patient) and "\nUSER klaxon\n" in patient
+    assert "\nUSER 10001:10001\n" in receiver
+    for name, service in SERVICES.items():
+        if service["image"] in OURS:  # the patient's group is the image's own; the receiver's image has no users file
+            assert user_of(name) == ((10001, None) if service["image"] == PATIENT else (10001, 10001))
+
+
+# Pod Security's two levels in Kubernetes v1.37, for the fields a pod of ours sets: a made-up check, so a manifest
+# that breaks one fails here, offline. tests/kind/ asks the cluster's own check.
+BASELINE_CAPABILITIES = {"AUDIT_WRITE", "CHOWN", "DAC_OVERRIDE", "FOWNER", "FSETID", "KILL", "MKNOD"}
+BASELINE_CAPABILITIES |= {"NET_BIND_SERVICE", "SETFCAP", "SETGID", "SETPCAP", "SETUID", "SYS_CHROOT"}
+RESTRICTED_VOLUMES = {"configMap", "csi", "downwardAPI", "emptyDir", "ephemeral", "persistentVolumeClaim"}
+RESTRICTED_VOLUMES |= {"projected", "secret"}
+
+
+def pod_security_levels(name: str) -> tuple[set[str], set[str]]:
+    """What keeps a workload's pod from Pod Security's baseline level, and what from its restricted level."""
+    spec = pod(name)
+    pod_level = spec.get("securityContext") or {}
+    baseline = {field for field in ("hostNetwork", "hostPID", "hostIPC") if spec.get(field)}
+    restricted = set()
+    for volume in spec.get("volumes", []):
+        baseline |= {"hostPath"} & set(volume)
+        restricted |= {"volumes"} if set(volume) - {"name"} - RESTRICTED_VOLUMES else set()
+    for each in spec["containers"] + spec.get("initContainers", []):
+        security = each.get("securityContext") or {}
+        added = set((security.get("capabilities") or {}).get("add", []))
+        seccomp = (security.get("seccompProfile") or pod_level.get("seccompProfile") or {}).get("type")
+        baseline |= {"privileged"} if security.get("privileged") else set()
+        baseline |= {"capabilities"} if added - BASELINE_CAPABILITIES else set()
+        baseline |= {"hostPorts"} if any(port.get("hostPort") for port in each.get("ports", [])) else set()
+        baseline |= {"seccompProfile"} if seccomp == "Unconfined" else set()
+        restricted |= {"seccompProfile"} if seccomp not in ("RuntimeDefault", "Localhost") else set()
+        restricted |= {"allowPrivilegeEscalation"} if security.get("allowPrivilegeEscalation") is not False else set()
+        dropped = (security.get("capabilities") or {}).get("drop") == ["ALL"]
+        restricted |= {"capabilities"} if not dropped or added - {"NET_BIND_SERVICE"} else set()
+        restricted |= {"runAsNonRoot"} if not security.get("runAsNonRoot", pod_level.get("runAsNonRoot")) else set()
+        restricted |= {"runAsUser"} if security.get("runAsUser", pod_level.get("runAsUser")) == 0 else set()
+    return baseline, baseline | restricted
+
+
+@pytest.mark.parametrize("name", sorted(SERVICES))
+def test_each_pod_meets_baseline_and_each_but_otel_lgtms_meets_restricted(name):
+    baseline, restricted = pod_security_levels(name)
+    assert baseline == set()  # enforced on the namespace (00-namespace.yaml): a pod that breaks it is never made
+    assert restricted == ({"capabilities", "runAsNonRoot"} if name in ROOT else set())
+
+
+def test_the_made_up_pod_security_check_finds_what_breaks_each_level(monkeypatch):
+    broken = json.loads(json.dumps(WORKLOADS["payments-api"]))  # a copy, made worse
+    spec = broken["spec"]["template"]["spec"]
+    spec["hostNetwork"] = True
+    spec["volumes"] = [{"name": "node", "hostPath": {"path": "/"}}]
+    spec["containers"][0]["securityContext"] = {"privileged": True, "capabilities": {"add": ["SYS_ADMIN"]}}
+    spec["securityContext"] = {"runAsUser": 0, "seccompProfile": {"type": "Unconfined"}}
+    monkeypatch.setitem(WORKLOADS, "payments-api", broken)
+    baseline, restricted = pod_security_levels("payments-api")
+    assert baseline == {"hostNetwork", "hostPath", "privileged", "capabilities", "seccompProfile"}
+    assert restricted == baseline | {"volumes", "allowPrivilegeEscalation", "runAsNonRoot", "runAsUser"}
 
 
 def test_each_init_script_is_executable_exactly_when_it_is_in_the_repo():
@@ -234,15 +369,42 @@ def test_kafka_resolves_to_its_own_pod_before_it_is_ready():
     assert spec["clusterIP"] == "None" and spec["publishNotReadyAddresses"] is True
 
 
+# Kubernetes keeps these in no namespace: the namespace itself, and the rollback account's admission policy and its
+# binding (02-klaxon-rollback.yaml), which give no access.
+CLUSTER_WIDE = {"Namespace", "ValidatingAdmissionPolicy", "ValidatingAdmissionPolicyBinding"}
+
+
 def test_every_object_is_in_the_namespace_and_part_of_klaxon():
     for obj in OBJECTS:
-        if obj["kind"] != "Namespace":
+        if obj["kind"] in CLUSTER_WIDE:
+            assert "namespace" not in obj["metadata"]
+        else:
             assert obj["metadata"]["namespace"] == cluster.NAMESPACE
         assert obj["metadata"]["labels"]["app.kubernetes.io/part-of"] == "klaxon"
     for name, workload in WORKLOADS.items():
         assert workload["spec"]["template"]["metadata"]["labels"]["app.kubernetes.io/name"] == name
         if workload["kind"] != "Job":
             assert workload["spec"]["selector"]["matchLabels"] == {"app.kubernetes.io/name": name}
+
+
+def test_the_node_is_kubernetes_v1_37_0_pinned_by_digest():
+    # 2026-12-16: the rollback's admission policy names this version's fields, and Pod Security labels its version.
+    (node,) = KIND["nodes"]
+    assert re.fullmatch(r"kindest/node:v1\.37\.0@sha256:[0-9a-f]{64}", node["image"])
+
+
+def test_the_namespace_enforces_pod_securitys_baseline_and_warns_of_restricted_at_the_nodes_version():
+    (namespace,) = [o for o in OBJECTS if o["kind"] == "Namespace"]
+    labels = namespace["metadata"]["labels"]
+    version = re.match(r"kindest/node:(v\d+\.\d+)\.", KIND["nodes"][0]["image"]).group(1)
+    assert {key: value for key, value in labels.items() if key.startswith("pod-security.kubernetes.io/")} == {
+        "pod-security.kubernetes.io/enforce": "baseline",  # refused: a pod that breaks it is never made
+        "pod-security.kubernetes.io/enforce-version": version,
+        "pod-security.kubernetes.io/warn": "restricted",  # said to whoever makes such a pod
+        "pod-security.kubernetes.io/warn-version": version,
+        "pod-security.kubernetes.io/audit": "restricted",  # written in the API server's audit log
+        "pod-security.kubernetes.io/audit-version": version,
+    }
 
 
 def test_what_compose_runs_once_runs_once_and_the_rest_keep_one_copy_running():
@@ -273,7 +435,8 @@ def test_up_applies_each_manifest_once_in_compose_yamls_order_and_waits_for_each
     assert sorted(staged) == FILES and len(set(staged)) == len(staged)
     assert {o["kind"] for o in DOCS[cluster.NAMESPACE_FILE]} == {"Namespace", "Secret"}
     assert [o["kind"] for o in DOCS[cluster.ACCESS_FILE]] == ["ServiceAccount", "Role", "RoleBinding"]
-    assert [o["kind"] for o in DOCS[cluster.ROLLBACK_FILE]] == ["ServiceAccount", "Role", "RoleBinding"]
+    policy = ["ValidatingAdmissionPolicy", "ValidatingAdmissionPolicyBinding"]  # its fields too, since 2026-12-16
+    assert [o["kind"] for o in DOCS[cluster.ROLLBACK_FILE]] == ["ServiceAccount", "Role", "RoleBinding", *policy]
     stage_of = {}
     for n, (files, waits) in enumerate(cluster.STAGES):
         inside = [
@@ -654,10 +817,11 @@ def test_the_make_targets_drive_this_module():
 
 
 # What the drift tests compare: each key compose.yaml's services and health checks use. A key added there that no test
-# compares (user, ulimits, stop_grace_period, a health check's disable) fails here until a test compares it. The image's
-# build is Compose's own: make kind-up builds it with Compose.
+# compares (cap_add, ulimits, stop_grace_period, a health check's disable) fails here until a test compares it. The
+# image's build is Compose's own: make kind-up builds it with Compose.
 COMPARED = {"image", "build", "command", "entrypoint", "environment", "ports", "volumes", "healthcheck", "depends_on"}
 COMPARED |= {"restart", "init", "labels"}  # labels since 2026-12-03: the settings recent_deploys may show (below)
+COMPARED |= {"user", "read_only", "tmpfs", "cap_drop", "security_opt"}  # since 2026-12-16: locked down (above)
 CHECKED = {"test", "interval", "timeout", "retries", "start_period", "start_interval"}
 
 

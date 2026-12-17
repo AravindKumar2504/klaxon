@@ -22,6 +22,12 @@ spec:
     spec:
       enableServiceLinks: false
       shareProcessNamespace: true # Compose's init: true (see 10-fake-provider.yaml)
+      # Restricted (Pod Security), as compose.yaml's user and security_opt: our image's own user, by number, so
+      # Kubernetes can check it is not root (the image names it klaxon), and the runtime's seccomp profile.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: payment-confirmer
           image: klaxon-patient:dev
@@ -42,6 +48,14 @@ spec:
             - { name: CONFIRMER_HANDLER, value: by_our_id }
             - { name: BAD_EVENTS, value: dead_letter }
             - { name: HEARTBEAT_PATH, value: /tmp/payment-confirmer.heartbeat }
+          # compose.yaml's read_only, cap_drop and no-new-privileges: nothing in the image can be changed, no
+          # capability, no way to gain one.
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp } # compose.yaml's tmpfs: in memory, 16 MiB at most
           # compose.yaml's health check, like the ledger consumer's: the loop is alive; its lag says whether it
           # keeps up. (See 10-postgres.yaml for how its timings carry over.)
           startupProbe:
@@ -56,3 +70,5 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 3
+      volumes:
+        - { name: tmp, emptyDir: { medium: Memory, sizeLimit: 16Mi } }

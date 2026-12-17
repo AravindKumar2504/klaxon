@@ -44,11 +44,12 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Plain `pytest` runs only the offline tests. The others need Docker: make test-integration, make e2e.
-addopts = "-m 'not integration and not e2e'"
+# Plain `pytest` runs only the offline tests. The others need Docker: make test-integration, make e2e, make test-kind.
+addopts = "-m 'not integration and not e2e and not kind'"
 markers = [
     "integration: needs the Compose stack's PostgreSQL and Kafka running (make up)",
     "e2e: resets the whole Compose stack and drives it end to end (make e2e)",
+    "kind: needs this repo's kind cluster up (make kind-up); rolls the payments API out and back (make test-kind)",
 ]
 # Starlette 1.7 asks for a replacement HTTP client in its test client. Since week 3 the dev extra brings it
 # (httpx2, through mcp), so this only matters in a venv without it. Revisit on upgrades.

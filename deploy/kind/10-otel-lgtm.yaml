@@ -49,6 +49,10 @@ spec:
       labels: { app.kubernetes.io/name: otel-lgtm, app.kubernetes.io/part-of: klaxon }
     spec:
       enableServiceLinks: false
+      # The one pod that is not restricted (Pod Security): its official image runs as root, and documents no other user.
+      # It still gets the runtime's seccomp profile (Compose gives Docker's), and may never gain privileges.
+      securityContext:
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: otel-lgtm
           image: grafana/otel-lgtm:0.34.0
@@ -63,6 +67,8 @@ spec:
             - { name: prometheus, containerPort: 9090 }
             - { name: tempo, containerPort: 3200 }
             - { name: loki, containerPort: 3100 }
+          securityContext:
+            allowPrivilegeEscalation: false # compose.yaml's no-new-privileges
           volumeMounts:
             - { name: lgtmdata, mountPath: /data }
             - name: grafana-files

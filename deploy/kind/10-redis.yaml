@@ -40,12 +40,23 @@ spec:
       labels: { app.kubernetes.io/name: redis, app.kubernetes.io/part-of: klaxon }
     spec:
       enableServiceLinks: false
+      # Restricted (Pod Security), as compose.yaml's user: started as the image's redis user (999:1000),
+      # which its entrypoint would switch to: never as root.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: redis
           image: redis:8.8.3-alpine
           args: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
           ports:
             - { name: redis, containerPort: 6379 }
+          # compose.yaml's cap_drop and no-new-privileges: no capability, no way to gain one.
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
           startupProbe:
             exec:
               command: ["redis-cli", "ping"]

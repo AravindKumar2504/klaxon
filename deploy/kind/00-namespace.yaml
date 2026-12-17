@@ -7,6 +7,16 @@ metadata:
   name: klaxon
   labels:
     app.kubernetes.io/part-of: klaxon
+    # Pod Security (2026-12-16), Kubernetes' own check of each pod made here, whoever made it. Enforced: baseline, so
+    # no pod is privileged, shares the node's network, processes or files, or adds capabilities. Every pod but one also
+    # meets restricted (a user that is not root, no privilege escalation, no capabilities, the runtime's seccomp
+    # profile): the warnings name the one, otel-lgtm, whose official image runs as root.
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/enforce-version: v1.37
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/warn-version: v1.37
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/audit-version: v1.37
 ---
 apiVersion: v1
 kind: Secret

@@ -14,6 +14,10 @@ networking:
   apiServerAddress: "127.0.0.1" # kind's default, written down: the API server answers on this Mac only
 nodes:
   - role: control-plane
+    # Kubernetes v1.37.0, pinned by digest (2026-12-16): kind v0.33.0's own default, the image every run on kind has
+    # used. 02-klaxon-rollback.yaml's admission policy names this version's fields, and 00-namespace.yaml's Pod
+    # Security labels its version, so a cluster of another version is never made by accident.
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5
     extraPortMappings:
       - { containerPort: 30080, hostPort: 8080, listenAddress: "127.0.0.1", protocol: TCP } # payments API
       - { containerPort: 30081, hostPort: 8081, listenAddress: "127.0.0.1", protocol: TCP } # fake provider

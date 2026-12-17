@@ -42,6 +42,12 @@ spec:
       enableServiceLinks: false
       # Compose's init: true. The pod's pause process is PID 1 and reaps zombies; the service gets SIGTERM itself.
       shareProcessNamespace: true
+      # Restricted (Pod Security), as compose.yaml's user and security_opt: our image's own user, by number, so
+      # Kubernetes can check it is not root (the image names it klaxon), and the runtime's seccomp profile.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: fake-provider
           image: klaxon-patient:dev
@@ -54,8 +60,15 @@ spec:
               valueFrom: { secretKeyRef: { name: patient-dev-secrets, key: PROVIDER_WEBHOOK_SECRET } }
           ports:
             - { name: http, containerPort: 8000 }
+          # compose.yaml's read_only, cap_drop and no-new-privileges: nothing in the image can be changed, no
+          # capability, no way to gain one.
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
           volumeMounts:
             - { name: providerdata, mountPath: /data } # its own volume: the provider's books never share our database
+            - { name: tmp, mountPath: /tmp } # compose.yaml's tmpfs: in memory, 16 MiB at most
           # compose.yaml's health check (see 10-postgres.yaml for how its timings carry over).
           startupProbe:
             exec:
@@ -69,6 +82,8 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 3
+      volumes:
+        - { name: tmp, emptyDir: { medium: Memory, sizeLimit: 16Mi } }
   volumeClaimTemplates:
     - metadata:
         name: providerdata

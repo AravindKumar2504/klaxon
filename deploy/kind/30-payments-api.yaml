@@ -42,6 +42,12 @@ spec:
     spec:
       enableServiceLinks: false
       shareProcessNamespace: true # Compose's init: true (see 10-fake-provider.yaml)
+      # Restricted (Pod Security), as compose.yaml's user and security_opt: our image's own user, by number, so
+      # Kubernetes can check it is not root (the image names it klaxon), and the runtime's seccomp profile.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: { type: RuntimeDefault }
       containers:
         - name: payments-api
           image: klaxon-patient:dev
@@ -62,6 +68,14 @@ spec:
             - { name: LOG_LEVEL, value: info } # debug: more log lines (the held-out fault 2's decoy)
           ports:
             - { name: http, containerPort: 8000 }
+          # compose.yaml's read_only, cap_drop and no-new-privileges: nothing in the image can be changed, no
+          # capability, no way to gain one.
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp } # compose.yaml's tmpfs: in memory, 16 MiB at most
           # compose.yaml's health check (see 10-postgres.yaml for how its timings carry over).
           startupProbe:
             exec:
@@ -75,3 +89,5 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 3
+      volumes:
+        - { name: tmp, emptyDir: { medium: Memory, sizeLimit: 16Mi } }
