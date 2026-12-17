@@ -1752,3 +1752,20 @@ Your pick of three improvements. Be ready to explain:
 - *Why did two tests fail at first?* They looked for kubectl's "(server dry run)" note after a patch, and kubectl v1.36.1 prints none for a patch. The cluster had saved nothing. Now they ask the cluster: the object it would save, and whether the stored generation moved.
 - *What did it settle?* Kafka's user. Its build file gives no number. `id` in the pod printed 1000:1000, as compose.yaml now says.
 - *Why `PYTHONPATH=src` in the branch's folder?* Its `.venv` is the main checkout's, and that install points at the main checkout. Without it, the tests would import main's code and apply main's manifests.
+
+## Known gap 2: the consumers check the provider's signature (2026-12-17)
+
+Be ready to explain:
+- *What was the gap?* Anything that could reach Kafka could write an event the provider never sent. The receiver checked the provider's signature, but the consumers trusted whatever was on the topic. A forged refund.succeeded could mark a pending refund succeeded.
+- *What closes it?* The receiver forwards the signature that matched, in a Kafka header, `klaxon-signature`. Each consumer checks it again, over the message's exact bytes, with the same secret, before it reads the event. A message without a valid one is dead-lettered and never applied.
+- *Why the provider's own signature?* It already proves the provider sent those bytes. Forwarding it needs no new key, and no byte can change on the way without breaking it.
+- *Why make it again in one form?* The provider's header may hold more than one v1 value, or spaces. The consumers take only `t=<timestamp>,v1=<64 hex digits>`. One strict form leaves no room for two parsers to disagree.
+- *Why no five-minute window in the consumers?* The window stops a captured request at the receiver's door. A consumer may read an event much later, after a stall or a replay. A copy of a real event is a duplicate, and each consumer applies an event once.
+- *Why dead-letter it even under `BAD_EVENTS=retry`?* That policy is the known-bad baseline for the provider's own unreadable event. If a forged message were retried forever, one message from anyone could stop the books.
+- *Does the poison-message fault still work?* It should. Its poison comes from the provider, signed, through the receiver, so it passes the new check. Offline, the retrying ledger still stalls on it; `make e2e` will show it on the stack.
+- *Why a new trace for a refused message?* Its traceparent header is not signed. A forger could pick the trace, or mark it not sampled to hide the span.
+- *What if a consumer has the wrong secret?* It dead-letters every event, loudly: the `bad_signature` count rises, and for the ledger the money check counts every event as lost. With no secret, it does not start.
+- *How does a rotation work now?* The consumers need the new secret before the provider signs with it, as the receiver does: `WEBHOOK_SECRET_VERSION=v1,v2` on each.
+- *What does it not cover?* Gap 22: the listeners with no login still act as a super user. Through them, a process can delete a topic, reset offsets, or write a copy of a real event. It can no longer get an event applied that the provider never signed. The other headers and the key are not signed.
+- *What did the mutants show?* Each of the 21 that run offline was caught by the test written for it, and the runner caught 73 of 73 on the five changed files. The 4 Go ones were caught too, on Docker: 35 of 35 in the three changed Go files.
+- *How was it tested?* Unit tests of the check (each wrong form refused, never a crash), the loop's tests (forged messages dead-lettered, real ones booked), the shared table that holds both receivers to the same forwarded bytes, and 25 new mutants. Then on Docker, at your word: the Go tests, the integration tests (111), the end-to-end tests (26, the forged-event test among them), and kind (68 tests, then the money check under traffic) all passed.

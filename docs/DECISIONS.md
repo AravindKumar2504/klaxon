@@ -1507,3 +1507,23 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
   - **/tmp in memory, at most 16 MiB.** It holds heartbeat files of a few bytes each.
   - **What the live check changes.** It rolls the payments API's log level out and back as klaxon-rollback (two rollouts, logged in a scratch deploy log), and sends one refused patch for real. Every other refusal is a dry run, so a policy that let one through would still change nothing. It runs on a cluster made from scratch, so PostgreSQL makes its data folder as its own user.
   - **A dry run is checked by the cluster's answer, not kubectl's words.** In the first live run, two tests looked for kubectl's "(server dry run)" note after a patch, and kubectl v1.36.1 prints none for `patch`. The cluster had saved nothing. Those tests now ask the cluster for the object it would save, and check that the stored generation did not move. A note in kubectl's output is wording that can change. The generation is what Kubernetes stored.
+
+## 2026-12-17 (known gap 2: the consumers check the provider's signature)
+
+- **Known gap 2's planned fix** ("forward the signature in Kafka headers and check it again in the consumer"; moved after Dec 4 at his word, 2026-11-29), on the local branch `claude/optimistic-chatelet-f4ecd9`, on top of `claude/cluster-guardrails` (`6ea2fcb`). Offline first, then the Docker check at his word ("run it now", 2026-12-17, Thu Dec 17 at about 00:45, Boston time; STATUS, Known gap 2: the consumers check the provider's signature), then two local commits at his word ("commit locally"). It merges after Dec 20, at his word, so the packet's freeze on Dec 18 sees none of it. Widening it to gap 22 (a login on every listener) is his call, and not started.
+- Defaults, for his review:
+  - **The provider's own signature, forwarded.** No new secret or key: each consumer checks the provider's proof over the exact bytes it applies, as gap 2 planned.
+  - **Made again in one form, not the header as sent.** The receiver forwards `t=<timestamp>,v1=<hex>` with the secret that matched, as `signatures.sign` makes it. The provider's header may hold more: two v1 values, spaces, parts we do not read. So the consumers take one strict form, and Go and Python can never read one header two ways.
+  - **The header's name: `klaxon-signature`.** Lowercase, like the other three (`content-type`, `received-at`, `traceparent`). It goes after `received-at`, before `traceparent`.
+  - **In the loop both consumers share.** So the ledger and the payment confirmer both check. Gap 2's own example, a forged refund.succeeded, goes to the confirmer.
+  - **Checked first, before the event is read.** A forged message's body is never parsed as an event.
+  - **Dead-lettered, whatever `BAD_EVENTS` says.** The known-bad retry policy is for the provider's own unreadable event (the poison-message fault). A forged message retried forever would let one message from anyone stop the books.
+  - **Its own reason in the dead-letter count: `bad_signature`.** A dashboard can tell a forged message from a bad event. It starts at 0, as the others do.
+  - **A trace of its own.** A refused message's traceparent is not trusted: gap 2 noted that such a message could choose its span's trace, or mark it not sampled.
+  - **No time window in the consumers.** A consumer may read an event long after the receiver took it (a stalled consumer, a replay of the topic). The window guards the receiver's door. Past it, a copy of a real event is a duplicate, applied once.
+  - **The first header of that name is the one checked.** A forger cannot make a valid one, so which one is read changes nothing.
+  - **The consumers get v1 only, and no version setting.** v1 is the one the provider signs with. During a rotation they need the new secret before the provider signs with it: compose.yaml's comment says how (`WEBHOOK_SECRET_VERSION=v1,v2` and `WEBHOOK_SECRET_V2`, as on the receiver).
+  - **`secrets_from_env` moved to `signatures.py`.** The receiver and both consumers read their secrets the same way, with the same errors.
+  - **A consumer with no secret does not start.** It would dead-letter every event.
+  - **The end-to-end test writes through `127.0.0.1:9094`.** It is a listener with no login (gap 22), the way in for any process on this Mac.
+  - **On kind, the money check without saving it.** `make kind-check` writes its result into `evidence/week6/kind/`, which the check he approved did not include. So on kind, a 10-second burst of traffic and `make check` on the cluster's ports showed that real events still book there, and wrote nothing.
