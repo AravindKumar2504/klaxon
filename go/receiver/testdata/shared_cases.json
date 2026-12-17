@@ -1,5 +1,5 @@
 {
-  "about": "Cases both webhook receivers must answer alike: the Python one (src/klaxon/patient/services/receiver_app.py, run by tests/services/test_receiver_shared_cases.py) and the Go one (go/receiver, run by shared_cases_test.go). Each test fixes its clock at now, takes the secrets of secret_version (WEBHOOK_SECRET_VERSION) from secrets, sends the request to the receiver with a fake Kafka, up or down, and checks the status, the body, the headers named, the result counted in klaxon.webhooks.received (null: none), and the message written to Kafka (kafka_key: its key; null: none). A request is POST /webhooks/provider to the host testserver unless it says otherwise. body is sent as UTF-8; body_latin1 as Latin-1 bytes; body_repeat as text repeated; chunked, without a length. signature is the Klaxon-Signature header (none when absent); signature_latin1 is sent as Latin-1 bytes. signed_with says how the provider's signatures.sign made the signature; the Python test checks it. Made-up secrets, never real ones.",
+  "about": "Cases both webhook receivers must answer alike: the Python one (src/klaxon/patient/services/receiver_app.py, run by tests/services/test_receiver_shared_cases.py) and the Go one (go/receiver, run by shared_cases_test.go). Each test fixes its clock at now, takes the secrets of secret_version (WEBHOOK_SECRET_VERSION) from secrets, sends the request to the receiver with a fake Kafka, up or down, and checks the status, the body, the headers named, the result counted in klaxon.webhooks.received (null: none), and the message written to Kafka (kafka_key: its key; null: none; kafka_signature: the provider's signature it carries in its klaxon-signature header, for the consumers to check again: the one that matched, as \"t=<timestamp>,v1=<hex>\", without the request header's other parts). A request is POST /webhooks/provider to the host testserver unless it says otherwise. body is sent as UTF-8; body_latin1 as Latin-1 bytes; body_repeat as text repeated; chunked, without a length. signature is the Klaxon-Signature header (none when absent); signature_latin1 is sent as Latin-1 bytes. signed_with says how the provider's signatures.sign made the signature; the Python test checks it. Made-up secrets, never real ones.",
   "now": 1791504000,
   "secrets": {
     "WEBHOOK_SECRET_V1": "shared-cases-v1-secret-not-real",
@@ -8,6 +8,7 @@
   "kafka_headers": [
     "content-type",
     "received-at",
+    "klaxon-signature",
     "traceparent"
   ],
   "cases": [
@@ -26,6 +27,7 @@
       "expect": {
         "result": "queued",
         "kafka_key": "pay_000001",
+        "kafka_signature": "t=1791504000,v1=92874c035c149475861ca82b78d7f77cc83364d8551fbe514d325c932f543019",
         "status": 200,
         "body": "{\"received\":true,\"event_id\":\"evt_000001\"}",
         "headers": {
@@ -176,6 +178,7 @@
       "expect": {
         "result": "queued",
         "kafka_key": "pay_000001",
+        "kafka_signature": "t=1791504000,v1=519420fbdc6d52bf1f7328b36367f54ce077086350fd7be943d9647b627542ff",
         "status": 200,
         "body": "{\"received\":true,\"event_id\":\"evt_000001\"}",
         "headers": {
@@ -198,6 +201,7 @@
       "expect": {
         "result": "queued",
         "kafka_key": "pay_000001",
+        "kafka_signature": "t=1791504000,v1=92874c035c149475861ca82b78d7f77cc83364d8551fbe514d325c932f543019",
         "status": 200,
         "body": "{\"received\":true,\"event_id\":\"evt_000001\"}",
         "headers": {
@@ -281,6 +285,7 @@
       "expect": {
         "result": "queued",
         "kafka_key": "pay_000001",
+        "kafka_signature": "t=1791503700,v1=edece18e81809d6275e64a79a37db711b9d827611331379adadd3ff07a9a819a",
         "status": 200,
         "body": "{\"received\":true,\"event_id\":\"evt_000001\"}",
         "headers": {
@@ -317,6 +322,7 @@
       "expect": {
         "result": "queued",
         "kafka_key": "pay_000001",
+        "kafka_signature": "t=1791504000,v1=92874c035c149475861ca82b78d7f77cc83364d8551fbe514d325c932f543019",
         "status": 200,
         "body": "{\"received\":true,\"event_id\":\"evt_000001\"}",
         "headers": {
@@ -371,6 +377,7 @@
       "expect": {
         "result": "queued",
         "kafka_key": "pay_000001",
+        "kafka_signature": "t=1791504000,v1=92874c035c149475861ca82b78d7f77cc83364d8551fbe514d325c932f543019",
         "status": 200,
         "body": "{\"received\":true,\"event_id\":\"evt_000001\"}",
         "headers": {
@@ -389,6 +396,7 @@
       "expect": {
         "result": "queued",
         "kafka_key": "pay_000001",
+        "kafka_signature": "t=1791504000,v1=92874c035c149475861ca82b78d7f77cc83364d8551fbe514d325c932f543019",
         "status": 200,
         "body": "{\"received\":true,\"event_id\":\"evt_000001\"}",
         "headers": {
@@ -425,6 +433,7 @@
       "expect": {
         "result": "queued",
         "kafka_key": "pay_000001",
+        "kafka_signature": "t=1791504000,v1=92874c035c149475861ca82b78d7f77cc83364d8551fbe514d325c932f543019",
         "status": 200,
         "body": "{\"received\":true,\"event_id\":\"evt_000001\"}",
         "headers": {
@@ -582,6 +591,7 @@
       "expect": {
         "result": "queued",
         "kafka_key": "evt_000001",
+        "kafka_signature": "t=1791504000,v1=b89c23752391ec15cc5df98118476785494eaa1c5668185f435d0f2024a53665",
         "status": 200,
         "body": "{\"received\":true,\"event_id\":\"evt_000001\"}",
         "headers": {
@@ -604,6 +614,7 @@
       "expect": {
         "result": "queued",
         "kafka_key": "evt_000002",
+        "kafka_signature": "t=1791504000,v1=0e92c959c922acba6a9c20a43c00d02e73bda005a5cc0a5e91200e53453c4f70",
         "status": 200,
         "body": "{\"received\":true,\"event_id\":\"evt_000002\"}",
         "headers": {

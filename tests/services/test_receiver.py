@@ -11,7 +11,8 @@ from klaxon.patient import signatures
 from klaxon.patient.services.kafka_io import EVENTS_TOPIC, PublishError
 from klaxon.patient.services.provider_delivery import WebhookSender
 from klaxon.patient.services.provider_store import ProviderStore
-from klaxon.patient.services.receiver_app import MAX_BODY_BYTES, create_app, secrets_from_env
+from klaxon.patient.services.receiver_app import MAX_BODY_BYTES, create_app
+from klaxon.patient.signatures import secrets_from_env
 from tests.services.fakes import FakePublisher
 
 SECRET = b"test-secret-not-real"
@@ -45,6 +46,8 @@ def test_a_signed_event_goes_to_kafka_unchanged_keyed_by_payment_then_200():
     [message] = publisher.messages
     assert (message["topic"], message["key"], message["value"]) == (EVENTS_TOPIC, "pay_000001", BODY)
     assert "received-at" in message["headers"]
+    # The provider's signature goes on with it: both consumers check it again (known gap 2).
+    assert message["headers"][signatures.FORWARDED_HEADER] == signatures.sign(SECRET, NOW, BODY)
 
 
 @pytest.mark.parametrize(
@@ -77,6 +80,9 @@ def test_during_a_secret_rotation_both_secrets_are_accepted():
     assert post(client, secret=b"new-secret").status_code == 200
     assert post(client, secret=b"retired-secret").status_code == 400
     assert len(publisher.messages) == 2
+    # Each goes on with the signature that matched, made with its own secret, for the consumers to check again.
+    forwarded = [m["headers"][signatures.FORWARDED_HEADER] for m in publisher.messages]
+    assert forwarded == [signatures.sign(b"old-secret", NOW, BODY), signatures.sign(b"new-secret", NOW, BODY)]
 
 
 # Week 4, item 4: the secrets by version (fault 5 in klaxon.faults deploys v2 alone; the provider signs with v1)

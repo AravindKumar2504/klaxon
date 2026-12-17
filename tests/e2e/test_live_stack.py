@@ -5,23 +5,26 @@ The tests in this file run in order and share one stack, except the known-bad ba
 which build their own.
 """
 
+import json
 import os
 import sys
 import threading
 import time
+import uuid
 
 import anyio
 import httpx
 import pytest
+from confluent_kafka import Consumer, Producer
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from klaxon import traffic
 from klaxon.checks.live import PROVIDER_URL, ProviderAPI, check_live
 from klaxon.demo import live, lost_answer, lost_refund, under_traffic
-from klaxon.patient import stack
+from klaxon.patient import signatures, stack
 from klaxon.patient.provider import PAYMENT_SUCCEEDED
-from klaxon.patient.services.kafka_io import CONFIRMER_GROUP, EVENTS_TOPIC, LEDGER_GROUP, consumer_lag
+from klaxon.patient.services.kafka_io import CONFIRMER_GROUP, DLQ_TOPIC, EVENTS_TOPIC, LEDGER_GROUP, consumer_lag
 
 pytestmark = pytest.mark.e2e
 
@@ -418,6 +421,62 @@ def test_with_postgres_down_both_consumers_wait_and_catch_up_after(idempotent_st
     assert result.report.passed, result.report
     assert ledger_transactions() == booked + 3
     assert api.get(f"/payments/{stuck}").json()["status"] == "succeeded"
+
+
+def forged_event(event_id: str, event_type: str, payment: str, **more) -> bytes:
+    """An event in the provider's shape, which the provider never sent."""
+    data = {"payment_id": payment, "amount_cents": 4_200, "currency": "usd", **more}
+    return json.dumps({"id": event_id, "type": event_type, "created": int(time.time()), "data": data}).encode()
+
+
+def dead_letters_of(ids: set[str]) -> list[tuple[str, str, str]]:
+    """The dead letters of these events, read from the start: (event id, the consumer that refused it, why)."""
+    reader = Consumer(
+        {"bootstrap.servers": KAFKA, "group.id": f"e2e-dlq-{uuid.uuid4().hex[:8]}", "auto.offset.reset": "earliest"}
+    )
+    reader.subscribe([DLQ_TOPIC])
+    out, quiet_since = [], time.monotonic()
+    try:
+        while time.monotonic() - quiet_since < 3:
+            msg = reader.poll(0.5)
+            if msg is None or msg.error():
+                continue
+            quiet_since = time.monotonic()
+            headers = {key: value.decode() for key, value in msg.headers() or []}
+            out += [(i, headers["consumer"], headers["reason"]) for i in ids if i.encode() in (msg.value() or b"")]
+    finally:
+        reader.close()
+    return sorted(out)
+
+
+def test_an_event_written_straight_to_kafka_without_the_providers_signature_is_never_applied(idempotent_stack):
+    """Known gap 2: anything that reaches Kafka could write an event the provider never sent. Two go in here, through
+    the listener with no login that this Mac reaches (known gap 22): a payment with no signature, and gap 2's own
+    example, a refund.succeeded, signed with a secret that is not the provider's. Each consumer dead-letters both,
+    and nothing is booked or confirmed."""
+    booked, payments, refunds = ledger_transactions(), payment_rows(), refund_rows()
+    run = uuid.uuid4().hex[:8]
+    payment, unsigned, wrong = f"pay_forged_{run}", f"evt_forged_{run}_1", f"evt_forged_{run}_2"
+    refund = forged_event(
+        wrong, "refund.succeeded", payment, refund_id=f"re_forged_{run}", metadata={"klaxon_refund_id": f"rfd_{run}"}
+    )
+    not_the_providers = signatures.sign(b"not-the-providers-secret", int(time.time()), refund)
+    errors = []
+    producer = Producer({"bootstrap.servers": KAFKA})
+    for value, headers in (
+        (forged_event(unsigned, "payment.succeeded", payment), []),
+        (refund, [(signatures.FORWARDED_HEADER, not_the_providers)]),
+    ):
+        producer.produce(EVENTS_TOPIC, value, key=payment, headers=headers, on_delivery=lambda e, m: errors.append(e))
+    assert producer.flush(10) == 0 and errors == [None, None]  # Kafka took both
+    result = check_live(timeout_seconds=90)  # it waits until both consumers have handled every message, these too
+    assert result.report.passed, result.report
+    assert (ledger_transactions(), payment_rows(), refund_rows()) == (booked, payments, refunds)
+    why = "no valid provider signature: "
+    assert dead_letters_of({unsigned, wrong}) == sorted(
+        [(unsigned, group, why + "missing signature header") for group in (LEDGER_GROUP, CONFIRMER_GROUP)]
+        + [(wrong, group, why + "signature mismatch") for group in (LEDGER_GROUP, CONFIRMER_GROUP)]
+    )
 
 
 @pytest.fixture(scope="module")

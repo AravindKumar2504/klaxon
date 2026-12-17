@@ -17,7 +17,8 @@ import pytest
 
 from klaxon.patient import signatures
 from klaxon.patient.services.kafka_io import EVENTS_TOPIC, PublishError
-from klaxon.patient.services.receiver_app import create_app, secrets_from_env
+from klaxon.patient.services.receiver_app import create_app
+from klaxon.patient.signatures import secrets_from_env
 from klaxon.patient.stack import REPO
 from tests.services.fakes import FakePublisher
 
@@ -114,6 +115,18 @@ def test_the_python_receiver_answers_each_shared_case(case, telemetry):
     assert list(message["headers"]) == TABLE["kafka_headers"]
     assert message["headers"]["content-type"] == "application/json"
     assert RECEIVED_AT.fullmatch(message["headers"]["received-at"])
+    assert message["headers"][signatures.FORWARDED_HEADER] == expect["kafka_signature"]  # known gap 2
+
+
+@pytest.mark.parametrize("case", [c for c in CASES if c["expect"]["kafka_key"]], ids=lambda c: c["name"])
+def test_each_signature_the_receivers_forward_is_one_the_consumers_take(case):
+    """What both receivers write to Kafka for a queued case, the consumers' own check takes, with the same secrets
+    (known gap 2). It is the provider's signature made again with the secret that matched, never the request's header
+    copied: a case whose header holds other parts or spaces forwards only "t=<timestamp>,v1=<hex>"."""
+    secrets = secrets_from_env(TABLE["secrets"] | {"WEBHOOK_SECRET_VERSION": case["secret_version"]})
+    body, forwarded = body_of(case["request"]), case["expect"]["kafka_signature"]
+    timestamp = signatures.verify_forwarded(forwarded.encode(), body, secrets)
+    assert forwarded in {signatures.sign(secret, timestamp, body) for secret in secrets}
 
 
 @pytest.mark.parametrize("case", [c for c in CASES if "signed_with" in c["request"]], ids=lambda c: c["name"])

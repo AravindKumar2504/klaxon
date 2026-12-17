@@ -13,10 +13,6 @@ var (
 	sigBody   = []byte(`{"id":"evt_0001"}`)
 )
 
-func sign(secret []byte, timestamp int64, body []byte) string {
-	return "t=" + itoa(timestamp) + ",v1=" + computeSignature(secret, timestamp, body)
-}
-
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
 
 func TestTheSignatureIsTheProvidersHMAC(t *testing.T) {
@@ -27,9 +23,10 @@ func TestTheSignatureIsTheProvidersHMAC(t *testing.T) {
 	}
 }
 
-func TestARoundTripIsAccepted(t *testing.T) {
-	if err := verifySignature(sign(sigSecret, testNow, sigBody), sigBody, sigSecret, testNow, 300); err != nil {
-		t.Fatal(err)
+func TestARoundTripIsAcceptedAndGivesTheSignedTimestamp(t *testing.T) {
+	timestamp, err := verifySignature(sign(sigSecret, testNow, sigBody), sigBody, sigSecret, testNow, 300)
+	if err != nil || timestamp != testNow {
+		t.Fatalf("%d, %v", timestamp, err)
 	}
 }
 
@@ -64,7 +61,7 @@ func TestWhatCannotBeProvenIsRefusedWithItsReason(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			err := verifySignature(c.header, []byte(c.body), sigSecret, c.now, 300)
+			_, err := verifySignature(c.header, []byte(c.body), sigSecret, c.now, 300)
 			if err != c.want {
 				t.Fatalf("got %v, want %v", err, c.want)
 			}
@@ -75,7 +72,7 @@ func TestWhatCannotBeProvenIsRefusedWithItsReason(t *testing.T) {
 func TestTheToleranceIsInclusiveAt300Seconds(t *testing.T) {
 	header := sign(sigSecret, testNow, sigBody)
 	for _, now := range []int64{testNow + 300, testNow - 300} {
-		if err := verifySignature(header, sigBody, sigSecret, now, 300); err != nil {
+		if _, err := verifySignature(header, sigBody, sigSecret, now, 300); err != nil {
 			t.Errorf("at %+d s: %v", now-testNow, err)
 		}
 	}
@@ -84,7 +81,7 @@ func TestTheToleranceIsInclusiveAt300Seconds(t *testing.T) {
 func TestAnyMatchingV1CandidateIsAccepted(t *testing.T) {
 	// During a rotation a provider can send two signatures; one valid one is enough.
 	header := "t=" + itoa(testNow) + ",v1=deadbeef,v1=" + computeSignature(sigSecret, testNow, sigBody)
-	if err := verifySignature(header, sigBody, sigSecret, testNow, 300); err != nil {
+	if _, err := verifySignature(header, sigBody, sigSecret, testNow, 300); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -92,7 +89,7 @@ func TestAnyMatchingV1CandidateIsAccepted(t *testing.T) {
 func TestTheTimestampIsSignedAsItsNumber(t *testing.T) {
 	// Python signs str(int(value)): a leading zero in the header does not change the signed text.
 	header := "t=0" + itoa(testNow) + ",v1=" + computeSignature(sigSecret, testNow, sigBody)
-	if err := verifySignature(header, sigBody, sigSecret, testNow, 300); err != nil {
+	if _, err := verifySignature(header, sigBody, sigSecret, testNow, 300); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -101,12 +98,12 @@ func TestPartsAreTrimmedAsPythonsStripTrimsThem(t *testing.T) {
 	digest := computeSignature(sigSecret, testNow, sigBody)
 	for _, space := range []string{" ", "\t", "\xa0", "\x85", "\x1c"} {
 		header := space + "t=" + itoa(testNow) + space + "," + space + "v1=" + digest + space
-		if err := verifySignature(header, sigBody, sigSecret, testNow, 300); err != nil {
+		if _, err := verifySignature(header, sigBody, sigSecret, testNow, 300); err != nil {
 			t.Errorf("%q around each part: %v", space, err)
 		}
 	}
 	// Inside a part nothing is trimmed: "t =1" is not the timestamp.
-	if err := verifySignature("t =1,v1="+digest, sigBody, sigSecret, testNow, 300); err != errMalformedHeader {
+	if _, err := verifySignature("t =1,v1="+digest, sigBody, sigSecret, testNow, 300); err != errMalformedHeader {
 		t.Errorf("t =1: %v", err)
 	}
 	if trimPythonSpace("\xc2\xa0v1") != "\xc2\xa0v1" { // UTF-8's no-break space starts with 0xC2, which stays
@@ -117,15 +114,29 @@ func TestPartsAreTrimmedAsPythonsStripTrimsThem(t *testing.T) {
 func TestDuringARotationEitherSecretIsAccepted(t *testing.T) {
 	secrets := [][]byte{[]byte("old-secret"), []byte("new-secret")}
 	for _, secret := range secrets {
-		if err := verifyAny(sign(secret, testNow, sigBody), sigBody, secrets, testNow, 300); err != nil {
+		if _, err := verifyAny(sign(secret, testNow, sigBody), sigBody, secrets, testNow, 300); err != nil {
 			t.Errorf("%s: %v", secret, err)
 		}
 	}
 	retired := sign([]byte("retired-secret"), testNow, sigBody)
-	if err := verifyAny(retired, sigBody, secrets, testNow, 300); err != errMismatch {
+	if _, err := verifyAny(retired, sigBody, secrets, testNow, 300); err != errMismatch {
 		t.Errorf("retired: %v", err)
 	}
-	if err := verifyAny(sign(sigSecret, testNow, sigBody), sigBody, nil, testNow, 300); err != errNoSecret {
+	if _, err := verifyAny(sign(sigSecret, testNow, sigBody), sigBody, nil, testNow, 300); err != errNoSecret {
 		t.Errorf("no secret: %v", err)
+	}
+}
+
+func TestTheSignatureForwardedIsTheOneThatMatchedInTheOneFormTheConsumersTake(t *testing.T) {
+	// Known gap 2: the consumers check it again, and take only "t=<timestamp>,v1=<HMAC>". So the receiver forwards
+	// the secret that matched, the timestamp as its number, and none of the header's other parts or spaces.
+	secrets := [][]byte{[]byte("old-secret"), []byte("new-secret")}
+	header := " t=0" + itoa(testNow) + " ,v1=deadbeef, v1=" + computeSignature(secrets[1], testNow, sigBody) + ",v0=x"
+	forwarded, err := verifyAny(header, sigBody, secrets, testNow, 300)
+	if err != nil || forwarded != sign(secrets[1], testNow, sigBody) {
+		t.Fatalf("forwarded %q, %v", forwarded, err)
+	}
+	if forwarded, err := verifyAny("garbage", sigBody, secrets, testNow, 300); forwarded != "" || err == nil {
+		t.Errorf("a refused header forwards %q, %v", forwarded, err)
 	}
 }

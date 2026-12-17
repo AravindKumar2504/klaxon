@@ -283,6 +283,10 @@ services:
       # Its own Kafka login, as the receiver's
       KAFKA_SASL_USERNAME: ledger-consumer
       KAFKA_SASL_PASSWORD: ledger-consumer-kafka-dev-only
+      # The webhook secret, v1 (the one the provider signs with), to check again the provider's signature the receiver
+      # forwards with each event (known gap 2). v1 is the default version; during a rotation, set
+      # WEBHOOK_SECRET_VERSION=v1,v2 and WEBHOOK_SECRET_V2 here too, as on the receiver.
+      WEBHOOK_SECRET_V1: klaxon-dev-webhook-secret-not-real
       # idempotent (default) or naive, the known-bad baseline: make up HANDLER=naive
       LEDGER_HANDLER: ${LEDGER_HANDLER:-idempotent}
       # dead_letter (default) or retry, the known-bad baseline that retries an unreadable message forever
@@ -318,6 +322,10 @@ services:
       # Its own Kafka login, as the receiver's
       KAFKA_SASL_USERNAME: payment-confirmer
       KAFKA_SASL_PASSWORD: payment-confirmer-kafka-dev-only
+      # The webhook secret, v1 (the one the provider signs with), to check again the provider's signature the receiver
+      # forwards with each event (known gap 2). v1 is the default version; during a rotation, set
+      # WEBHOOK_SECRET_VERSION=v1,v2 and WEBHOOK_SECRET_V2 here too, as on the receiver.
+      WEBHOOK_SECRET_V1: klaxon-dev-webhook-secret-not-real
       # by_our_id (default) or by_provider_id, the known-bad baseline: make up CONFIRMER=by_provider_id
       CONFIRMER_HANDLER: ${CONFIRMER_HANDLER:-by_our_id}
       BAD_EVENTS: ${CONFIRMER_BAD_EVENTS:-dead_letter}

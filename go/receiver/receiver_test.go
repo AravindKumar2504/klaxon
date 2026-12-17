@@ -63,10 +63,13 @@ func TestTheKafkaMessageCarriesTheWebhooksTrace(t *testing.T) {
 	}
 	server, producer := servers[0], producers[0]
 	headers := kafka.messages[0].headers
-	if len(headers) != 3 || headers[2].name != "traceparent" {
+	if len(headers) != 4 || headers[3].name != "traceparent" {
 		t.Fatalf("headers %v", headers)
 	}
-	parts := strings.Split(headers[2].value, "-") // version, trace id, span id, flags
+	if headers[2] != (kafkaHeader{"klaxon-signature", signed(event)}) { // the consumers check it again (known gap 2)
+		t.Errorf("the provider's signature is not forwarded: %v", headers[2])
+	}
+	parts := strings.Split(headers[3].value, "-") // version, trace id, span id, flags
 	if parts[1] != server.SpanContext.TraceID().String() || parts[1] != producer.SpanContext.TraceID().String() {
 		t.Error("the message is not in the webhook's trace")
 	}

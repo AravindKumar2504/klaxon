@@ -38,11 +38,12 @@ type sharedCase struct {
 		SignatureLatin1 *string `json:"signature_latin1"`
 	} `json:"request"`
 	Expect struct {
-		Status   int               `json:"status"`
-		Body     string            `json:"body"`
-		Headers  map[string]string `json:"headers"`
-		Result   *string           `json:"result"`
-		KafkaKey *string           `json:"kafka_key"`
+		Status         int               `json:"status"`
+		Body           string            `json:"body"`
+		Headers        map[string]string `json:"headers"`
+		Result         *string           `json:"result"`
+		KafkaKey       *string           `json:"kafka_key"`
+		KafkaSignature *string           `json:"kafka_signature"`
 	} `json:"expect"`
 }
 
@@ -178,10 +179,14 @@ func TestTheGoReceiverAnswersEachSharedCase(t *testing.T) {
 				names = append(names, h.name)
 			}
 			if !slices.Equal(names, table.KafkaHeaders) {
-				t.Errorf("headers %v, want %v", names, table.KafkaHeaders)
+				t.Fatalf("headers %v, want %v", names, table.KafkaHeaders)
 			}
 			if message.headers[0].value != jsonType || !receivedAt.MatchString(message.headers[1].value) {
 				t.Errorf("headers %v", message.headers)
+			}
+			// The provider's signature that matched, as the consumers check it again (known gap 2).
+			if c.Expect.KafkaSignature == nil || message.headers[2].value != *c.Expect.KafkaSignature {
+				t.Errorf("forwarded signature %q, want the case's kafka_signature", message.headers[2].value)
 			}
 		})
 	}

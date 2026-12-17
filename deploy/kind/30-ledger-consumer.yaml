@@ -44,6 +44,10 @@ spec:
             - { name: KAFKA_SASL_USERNAME, value: ledger-consumer }
             - name: KAFKA_SASL_PASSWORD
               valueFrom: { secretKeyRef: { name: patient-dev-secrets, key: KAFKA_LEDGER_CONSUMER_PASSWORD } }
+            # The webhook secret, v1, to check again the provider's signature the receiver forwards (known gap 2), as
+            # in compose.yaml
+            - name: WEBHOOK_SECRET_V1
+              valueFrom: { secretKeyRef: { name: patient-dev-secrets, key: WEBHOOK_SECRET_V1 } }
             - { name: LEDGER_HANDLER, value: idempotent }
             - { name: BAD_EVENTS, value: dead_letter } # retry is the known-bad baseline: an unreadable message forever
             - { name: HEARTBEAT_PATH, value: /tmp/ledger-consumer.heartbeat }

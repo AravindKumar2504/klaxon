@@ -4,9 +4,10 @@ package main
 // headers, with FastAPI's 404 and 405 answers and Starlette's check of the Host header around them.
 //
 // The receiver books no money and does not dedupe. It proves the request came from the provider, then hands the
-// exact signed bytes to Kafka, and answers 200 only after Kafka has acknowledged the write: the provider never hears
-// "got it" for an event Kafka does not have. If Kafka is down it answers 503, and the provider tries again later.
-// Duplicates pass straight through on purpose: the ledger consumer drops them in the same transaction as the posting.
+// exact signed bytes to Kafka, with the provider's signature that matched (known gap 2: both consumers check it again),
+// and answers 200 only after Kafka has acknowledged the write: the provider never hears "got it" for an event Kafka
+// does not have. If Kafka is down it answers 503, and the provider tries again later. Duplicates pass straight through
+// on purpose: the ledger consumer drops them in the same transaction as the posting.
 
 import (
 	"context"
@@ -187,7 +188,7 @@ func (rc *Receiver) receive(ctx context.Context, r *http.Request, server trace.S
 			field{"error", err.Error()})
 		return serverError, false
 	}
-	err = verifyAny(r.Header.Get(signatureHeader), body, rc.secrets, rc.now().Unix(), rc.tolerance)
+	signature, err := verifyAny(r.Header.Get(signatureHeader), body, rc.secrets, rc.now().Unix(), rc.tolerance)
 	if err != nil {
 		rc.logs.log(ctx, logger, levelWarning, "webhook refused: bad signature", field{"reason", err.Error()})
 		return result("bad_signature", jsonReply(http.StatusBadRequest, `{"error":"bad_signature"}`))
@@ -198,7 +199,7 @@ func (rc *Receiver) receive(ctx context.Context, r *http.Request, server trace.S
 		return result("bad_payload", jsonReply(http.StatusBadRequest, `{"error":"bad_payload"}`))
 	}
 	server.SetAttributes(attribute.String("provider.event_id", id))
-	partition, offset, err := rc.publish(ctx, id, key, body)
+	partition, offset, err := rc.publish(ctx, id, key, body, signature)
 	if err != nil {
 		unavailable := jsonReply(http.StatusServiceUnavailable, `{"error":"queue_unavailable"}`)
 		unavailable.retryAfter = "5"
@@ -213,9 +214,10 @@ func (rc *Receiver) receive(ctx context.Context, r *http.Request, server trace.S
 	return result("queued", reply{status: http.StatusOK, contentType: jsonType, body: accepted})
 }
 
-// publish writes the exact signed bytes to Kafka, keyed by payment, inside a producer span whose trace context goes
-// into the message's headers: both consumers continue this webhook's trace under it.
-func (rc *Receiver) publish(ctx context.Context, id, key string, body []byte) (int32, int64, error) {
+// publish writes the exact signed bytes to Kafka, keyed by payment, with the provider's signature that matched, inside
+// a producer span whose trace context goes into the message's headers: both consumers continue this webhook's trace
+// under it.
+func (rc *Receiver) publish(ctx context.Context, id, key string, body []byte, signature string) (int32, int64, error) {
 	ctx, span := rc.tel.tracer.Start(ctx, "send "+rc.topic, trace.WithSpanKind(trace.SpanKindProducer),
 		trace.WithAttributes(
 			attribute.String("messaging.system", "kafka"),
@@ -227,6 +229,7 @@ func (rc *Receiver) publish(ctx context.Context, id, key string, body []byte) (i
 	headers := []kafkaHeader{
 		{"content-type", jsonType},
 		{"received-at", time.Now().UTC().Format("2006-01-02T15:04:05.000-07:00")},
+		{forwardedHeader, signature}, // the consumers check it again (known gap 2)
 	}
 	headers = append(headers, traceparent(ctx)...)
 	partition, offset, err := rc.publisher.Publish(rc.topic, key, body, headers)

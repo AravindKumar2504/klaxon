@@ -68,3 +68,60 @@ def test_any_matching_v1_candidate_is_accepted():
     # During secret rotation a provider can send two signatures; one valid one is enough.
     good = signatures.compute(SECRET, NOW, BODY)
     assert signatures.verify(f"t={NOW},v1=deadbeef,v1={good}", BODY, SECRET, now=NOW) == NOW
+
+
+# Known gap 2: the signature the receiver forwards, checked again in a consumer (verify_forwarded) ------------------
+
+FORWARDED = signatures.sign(SECRET, NOW, BODY)  # the one form the receiver writes
+
+
+def test_a_forwarded_signature_is_taken_as_text_or_bytes_and_gives_the_signed_timestamp():
+    assert signatures.verify_forwarded(FORWARDED, BODY, [SECRET]) == NOW
+    assert signatures.verify_forwarded(FORWARDED.encode(), BODY, [SECRET]) == NOW
+
+
+def test_a_forwarded_signature_has_no_time_window():
+    """A consumer may read an event long after the receiver took it: the receiver's five minutes guard its door."""
+    assert signatures.verify_forwarded(signatures.sign(SECRET, 1, BODY), BODY, [SECRET]) == 1
+
+
+def test_a_forwarded_signature_made_with_either_current_secret_is_taken():
+    new = b"n3w-secret"
+    assert signatures.verify_forwarded(signatures.sign(new, NOW, BODY), BODY, [SECRET, new]) == NOW
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        None,
+        b"",
+        " " + FORWARDED,  # the receiver never writes it so
+        FORWARDED + ",v1=" + "0" * 64,  # a part the receiver never writes
+        f"v1={signatures.compute(SECRET, NOW, BODY)},t={NOW}",  # its parts the other way round
+        f"t={NOW},v1={signatures.compute(SECRET, NOW, BODY).upper()}",  # hex in capitals
+        f"t={'9' * 5000},v1={'0' * 64}",  # a timestamp int() would refuse to read: a crash, not a refusal
+        f"t={NOW},v1={'é' * 64}",  # not ASCII
+        FORWARDED.encode() + b"\xff",  # bytes that are not ASCII
+    ],
+)
+def test_a_forwarded_signature_in_any_other_form_is_refused_not_a_crash(header):
+    with pytest.raises(SignatureError, match="^(missing|malformed) signature header$"):
+        signatures.verify_forwarded(header, BODY, [SECRET])
+
+
+@pytest.mark.parametrize(
+    ("header", "body", "secrets"),
+    [
+        (signatures.sign(b"wrong", NOW, BODY), BODY, [SECRET]),  # signed with another secret
+        (FORWARDED, b'{"id":"evt_9999"}', [SECRET]),  # the body changed after signing
+        (FORWARDED, BODY, []),  # no secret: nothing matches
+    ],
+)
+def test_a_forwarded_signature_that_does_not_match_is_refused(header, body, secrets):
+    with pytest.raises(SignatureError, match="^signature mismatch$"):
+        signatures.verify_forwarded(header, body, secrets)
+
+
+def test_a_message_with_no_body_has_nothing_signed():
+    with pytest.raises(SignatureError, match="^no message body$"):
+        signatures.verify_forwarded(FORWARDED, None, [SECRET])

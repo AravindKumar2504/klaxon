@@ -2,8 +2,9 @@
 // src/klaxon/patient/services/receiver_app.py does, and answers the same: that Python receiver stays in the repo as
 // the reference, and testdata/shared_cases.json holds the cases both must answer alike.
 //
-// It checks the provider's signature, writes the event to Kafka, and answers 200 only once Kafka has acknowledged
-// the write (503 if Kafka is down, so the provider sends it again later). It also measures every consumer group's lag.
+// It checks the provider's signature, writes the event to Kafka with that signature (both consumers check it again:
+// known gap 2), and answers 200 only once Kafka has acknowledged the write (503 if Kafka is down, so the provider sends
+// it again later). It also measures every consumer group's lag.
 //
 //	POST /webhooks/provider
 //	GET  /healthz

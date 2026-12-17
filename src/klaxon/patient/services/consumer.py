@@ -12,6 +12,16 @@ transaction), then commit the offset. Read twice + idempotent apply = applied
 once.
 
 What happens to each message:
+- first, the provider's signature (known gap 2). The receiver forwards it in
+  the message's klaxon-signature header, and it must hold for the message's
+  exact bytes with one of this consumer's webhook secrets
+  (signatures.verify_forwarded). A message without it, from anything on the
+  network that can write to Kafka, is never applied: it goes to the
+  dead-letter topic as "bad_signature", whatever BAD_EVENTS says, so a
+  forged message can never stop the books either. Its span starts a trace of
+  its own, never the one it names. There is no time window: a consumer may
+  read an event long after the receiver took it, and a copy of a real event
+  is a duplicate.
 - applied, or already applied (a duplicate): commit the offset, move on.
 - not usable as it is (no body, bad JSON, missing or malformed fields, wrong
   currency, an absurd amount), or values the database refuses (DataError,
@@ -28,7 +38,9 @@ A known-bad baseline for the poison-message fault (week 2): BAD_EVENTS=retry
 makes a consumer retry a message it can never use, forever, instead of
 dead-lettering it. One consumer reads all its partitions in one loop, so it
 then books nothing at all (head-of-line blocking). The default is
-BAD_EVENTS=dead_letter.
+BAD_EVENTS=dead_letter. The fault's poison is the provider's own event, signed
+like any other: a message without the provider's signature is dead-lettered
+under either setting.
 
 Telemetry (week 2): each attempt at a message gets its own span, which
 continues the trace the webhook receiver put in the message's headers, so the
@@ -46,7 +58,7 @@ import logging
 import signal
 import socket
 import threading
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Protocol
 
 import psycopg
@@ -56,6 +68,7 @@ from opentelemetry.context import Context
 from opentelemetry.trace import Span, SpanKind, StatusCode
 from psycopg_pool import ConnectionPool
 
+from klaxon.patient import signatures
 from klaxon.patient.services.common import Heartbeat, capped, env_str, log
 from klaxon.patient.services.events import BadEvent, ProviderEvent, parse_event
 from klaxon.patient.services.kafka_io import DLQ_TOPIC, EVENTS_TOPIC, KafkaPublisher, login_from_env, make_consumer
@@ -80,7 +93,7 @@ RETRY_DELAYS_SECONDS = (0.5, 1.0, 2.0, 4.0, 8.0, 15.0)
 # What to do with a message that can never be applied: dead-letter it (the default), or the known-bad
 # baseline, retry it forever.
 BAD_EVENT_POLICIES = ("dead_letter", "retry")
-DEAD_LETTER_REASONS = ("bad_event", "refused_values")
+DEAD_LETTER_REASONS = ("bad_event", "refused_values", "bad_signature")
 # The database refuses these values; retrying the same message cannot change that.
 REFUSED_VALUES = (psycopg.DataError, psycopg.IntegrityError, psycopg.errors.ProgramLimitExceeded, UnicodeError)
 
@@ -103,6 +116,7 @@ class EventConsumer:
         *,
         name: str,  # the consumer group, written on its dead letters
         verb: str,  # what apply does, for the logs: "book", "confirm"
+        secrets: Sequence[bytes],  # the webhook secrets the provider's signature is checked with (known gap 2)
         dlq_topic: str = DLQ_TOPIC,
         heartbeat: Heartbeat | None = None,
         retry_delays: tuple[float, ...] = RETRY_DELAYS_SECONDS,
@@ -110,6 +124,9 @@ class EventConsumer:
     ) -> None:
         if bad_events not in BAD_EVENT_POLICIES:
             raise ValueError(f"unknown bad-event policy {bad_events!r}; expected one of {BAD_EVENT_POLICIES}")
+        if not secrets:  # every event would be dead-lettered: refuse to start instead
+            raise ValueError("no webhook secret: a consumer checks the provider's signature on every event")
+        self.secrets = list(secrets)
         self.bad_events = bad_events
         self.consumer = consumer
         self.apply = apply
@@ -168,6 +185,12 @@ class EventConsumer:
     def _process(self, msg: Any, stop: threading.Event) -> str | None:
         """What happened to the message ("posted", "dead_lettered", ...), or None when stopped before it was done."""
         source = f"{msg.topic()}/{msg.partition()}@{msg.offset()}"
+        try:
+            signatures.verify_forwarded(_header(msg, signatures.FORWARDED_HEADER), msg.value(), self.secrets)
+        except signatures.SignatureError as exc:
+            reason = f"no valid provider signature: {exc}"
+            with self._attempt(msg, Context()) as span:  # a trace of its own, never the one the message names
+                return _finish(span, self._dead_letter(msg, source, reason, "bad_signature", stop))
         parent = trace_from_kafka(msg.headers())  # the webhook's trace
         try:
             event = parse_event(msg.value())
@@ -282,6 +305,11 @@ class EventConsumer:
             log(logger, logging.WARNING, "offset commit failed", consumer=self.name, error=str(exc))
 
 
+def _header(msg: Any, name: str) -> bytes | None:
+    """The value of a message's first header of this name, or None when it has none."""
+    return next((value for key, value in msg.headers() or [] if key == name), None)
+
+
 def _finish(span: Span, outcome: str | None) -> str | None:
     span.set_attribute("klaxon.outcome", outcome or "interrupted")
     return outcome
@@ -309,9 +337,11 @@ def open_pool(name: str) -> ConnectionPool:
 
 def serve(apply: Apply, *, group: str, verb: str, heartbeat_path: str) -> None:
     """Run one consumer until SIGTERM: Kafka from KAFKA_BOOTSTRAP, as this service's own login (kafka_io), the
-    group's place in the log, dead letters."""
+    group's place in the log, dead letters. The webhook secrets come from WEBHOOK_SECRET_VERSION (v1 by default) and
+    WEBHOOK_SECRET_<VERSION>, as the receiver's: one that is missing stops the service."""
     bootstrap = env_str("KAFKA_BOOTSTRAP", "kafka:9092")
     login = login_from_env()
+    secrets = signatures.secrets_from_env()
     topic = env_str("KAFKA_TOPIC", EVENTS_TOPIC)
     group = env_str("KAFKA_GROUP", group)
     bad_events = env_str("BAD_EVENTS", "dead_letter")
@@ -343,6 +373,7 @@ def serve(apply: Apply, *, group: str, verb: str, heartbeat_path: str) -> None:
             dead_letters,
             name=group,
             verb=verb,
+            secrets=secrets,
             dlq_topic=env_str("KAFKA_DLQ_TOPIC", DLQ_TOPIC),
             heartbeat=Heartbeat(env_str("HEARTBEAT_PATH", heartbeat_path)),
             bad_events=bad_events,
