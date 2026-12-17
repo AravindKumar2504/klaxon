@@ -1730,3 +1730,25 @@ Be ready to explain:
 - *Did the three mutants still leave folders?* Yes, one each. The runner removed each folder and printed its line. The 155 mutants after them started from the copy as made, and all were caught.
 - *Does the Dec 3 count of 1,834 still hold?* Every mutant of that run is in this one, and all were caught: 1,833 by the same name, and one changed for rubric version 5. The list has 63 more since, so today's count is 1,897 of 1,897.
 - *What does it still not show?* What a test writes outside the copy, such as in the home folder.
+
+## The cluster's guardrails (2026-12-16)
+
+Your pick of three improvements. Be ready to explain:
+- *What was the gap?* On kind, Kubernetes let `klaxon-rollback` patch only our four Deployments, but any part of them: the image, a Secret it reads, a privileged container. Only Klaxon's own code kept a rollback to the settings' values (known gap 14 (e)).
+- *What closes it?* An admission policy: a rule the API server runs on each update by that account, before anything is saved. It refuses the update unless the only change is the value of a setting the Deployment declares.
+- *Why not RBAC?* RBAC answers "may this account patch this object?", never "which fields?".
+- *What is CEL?* Kubernetes' small expression language for rules like these. The policy has six rules, each with its own message, so a refusal says what was wrong.
+- *Why name every field?* CEL can compare two objects whole, but has no "all of it but this field". So the rules name every field that must not change: 7 of the Deployment's spec, 42 of the pod's and 23 of each container's, from Kubernetes v1.37's API. The last rule checks the environment: the same variables, in the same order, and only a declared setting's value may change.
+- *What if a name is wrong?* A misspelled field compares nothing, and in a policy a CEL type error is only a warning. So the offline tests rebuild each rule from v1.37.0's published field lists and compare them word for word, and the live test checks the cluster's own lists and the policy's warnings.
+- *Why pin the node image?* A newer Kubernetes may add fields the policy does not name. The pin keeps the cluster at v1.37.0, the version every kind run used.
+- *What if the policy cannot run?* The update is refused (`failurePolicy: Fail`). It never fails open.
+- *Does it stop the faults?* No. The faults and `make kind-up` use the cluster's admin access, which the policy does not read.
+- *What is Pod Security?* Kubernetes' own check of each pod against three levels: privileged, baseline and restricted. The namespace enforces baseline, and warns of restricted.
+- *Why not enforce restricted?* otel-lgtm's official image runs as root. Every other pod meets restricted.
+- *What does each lockdown setting stop?* A read-only root: nothing can change the image's files. Dropping every capability: root-like powers, such as changing a file's owner. No new privileges: a setuid program cannot raise its rights. A user by number: Kubernetes refuses root before the container starts. Seccomp: the runtime's list of blocked system calls.
+- *Why did Compose change too?* So the two stacks stay the same. The drift tests compare each new Compose setting with kind's.
+- *What does it not cover?* otel-lgtm as root; the settings' values (Klaxon's code checks those); and another process on this Mac reading the admin kubeconfig.
+- *What did the live check show?* On a kind cluster made from scratch, Kubernetes refused all 25 changes the policy must refuse, and let Klaxon's own rollback through. Pod Security refused a privileged pod, one on the node's network and one with a node folder. Each container ran as the user compose.yaml names, and only otel-lgtm missed restricted. On Compose, the 111 integration tests and the 25 end-to-end tests passed.
+- *Why did two tests fail at first?* They looked for kubectl's "(server dry run)" note after a patch, and kubectl v1.36.1 prints none for a patch. The cluster had saved nothing. Now they ask the cluster: the object it would save, and whether the stored generation moved.
+- *What did it settle?* Kafka's user. Its build file gives no number. `id` in the pod printed 1000:1000, as compose.yaml now says.
+- *Why `PYTHONPATH=src` in the branch's folder?* Its `.venv` is the main checkout's, and that install points at the main checkout. Without it, the tests would import main's code and apply main's manifests.
