@@ -286,15 +286,33 @@ def test_a_confirmer_that_falls_behind_keeps_the_check_waiting():
 def test_both_consumer_groups_are_asked_about_the_same_point():
     asked = []
 
-    def left(bootstrap, group, topic, below):
-        asked.append((group, topic, dict(below)))
+    def left(bootstrap, group, topic, below, login):
+        asked.append((group, topic, dict(below), login["sasl.username"]))
         return {p: 0 for p in below}
 
     assert groups_not_yet_handled({0: 7, 1: 2}, "kafka:9092", left=left) == {
         LEDGER_GROUP: {0: 0, 1: 0},
         CONFIRMER_GROUP: {0: 0, 1: 0},
     }
-    assert asked == [(LEDGER_GROUP, EVENTS_TOPIC, {0: 7, 1: 2}), (CONFIRMER_GROUP, EVENTS_TOPIC, {0: 7, 1: 2})]
+    assert asked == [
+        (LEDGER_GROUP, EVENTS_TOPIC, {0: 7, 1: 2}, "klaxon-readonly"),
+        (CONFIRMER_GROUP, EVENTS_TOPIC, {0: 7, 1: 2}, "klaxon-readonly"),
+    ]
+
+
+def test_the_money_check_reads_kafka_with_its_own_login_and_no_other(monkeypatch):
+    """Known gap 22: every listener takes a login. The money check's is klaxon-readonly, which kafka-init's ACLs let
+    see where the events end and where each group is, and nothing else (tests/test_kafka_logins.py)."""
+    asked = {}
+    monkeypatch.setattr(live, "end_offsets", lambda bootstrap, topic, login: asked.setdefault("end", login) and {0: 3})
+    assert live.topic_end("127.0.0.1:9094") == {0: 3}
+    assert asked["end"] is live.KAFKA_LOGIN
+    assert live.KAFKA_LOGIN == {
+        "security.protocol": "SASL_PLAINTEXT",
+        "sasl.mechanism": "PLAIN",
+        "sasl.username": "klaxon-readonly",
+        "sasl.password": "klaxon-readonly-kafka-dev-only",
+    }
 
 
 class ProviderClock:

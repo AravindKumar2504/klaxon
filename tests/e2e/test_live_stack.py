@@ -22,9 +22,11 @@ from mcp.client.stdio import stdio_client
 from klaxon import traffic
 from klaxon.checks.live import PROVIDER_URL, ProviderAPI, check_live
 from klaxon.demo import live, lost_answer, lost_refund, under_traffic
+from klaxon.faults import HARNESS_KAFKA_LOGIN
 from klaxon.patient import signatures, stack
 from klaxon.patient.provider import PAYMENT_SUCCEEDED
 from klaxon.patient.services.kafka_io import CONFIRMER_GROUP, DLQ_TOPIC, EVENTS_TOPIC, LEDGER_GROUP, consumer_lag
+from tests.kafka_logins_live import as_kafka_admin
 
 pytestmark = pytest.mark.e2e
 
@@ -354,16 +356,17 @@ def test_replaying_the_whole_topic_from_the_start_changes_nothing_for_either_con
         for _ in range(15):
             try:
                 stack.compose(
-                    "exec", "-T", "kafka", "/opt/kafka/bin/kafka-consumer-groups.sh", "--bootstrap-server",
-                    "localhost:9092", "--group", group, "--topic", EVENTS_TOPIC, "--reset-offsets",
-                    "--to-earliest", "--execute",
+                    "exec", "-T", "kafka", *as_kafka_admin(
+                        "kafka-consumer-groups.sh", "--bootstrap-server", "localhost:9092", "--group", group,
+                        "--topic", EVENTS_TOPIC, "--reset-offsets", "--to-earliest", "--execute",
+                    ),
                 )  # fmt: skip
                 break
             except stack.StackError:
                 time.sleep(1)  # the group can take a moment to become empty
         else:
             pytest.fail(f"could not reset the {group} group's offsets")
-        replay = sum(consumer_lag(KAFKA, group, EVENTS_TOPIC).values())
+        replay = sum(consumer_lag(KAFKA, group, EVENTS_TOPIC, login=HARNESS_KAFKA_LOGIN).values())
         assert replay > 30  # every message is due again: what a crash before every commit would look like
 
     stack.start_container("ledger-consumer")
@@ -432,7 +435,8 @@ def forged_event(event_id: str, event_type: str, payment: str, **more) -> bytes:
 def dead_letters_of(ids: set[str]) -> list[tuple[str, str, str]]:
     """The dead letters of these events, read from the start: (event id, the consumer that refused it, why)."""
     reader = Consumer(
-        {"bootstrap.servers": KAFKA, "group.id": f"e2e-dlq-{uuid.uuid4().hex[:8]}", "auto.offset.reset": "earliest"}
+        HARNESS_KAFKA_LOGIN
+        | {"bootstrap.servers": KAFKA, "group.id": f"e2e-dlq-{uuid.uuid4().hex[:8]}", "auto.offset.reset": "earliest"}
     )
     reader.subscribe([DLQ_TOPIC])
     out, quiet_since = [], time.monotonic()
@@ -450,10 +454,10 @@ def dead_letters_of(ids: set[str]) -> list[tuple[str, str, str]]:
 
 
 def test_an_event_written_straight_to_kafka_without_the_providers_signature_is_never_applied(idempotent_stack):
-    """Known gap 2: anything that reaches Kafka could write an event the provider never sent. Two go in here, through
-    the listener with no login that this Mac reaches (known gap 22): a payment with no signature, and gap 2's own
-    example, a refund.succeeded, signed with a secret that is not the provider's. Each consumer dead-letters both,
-    and nothing is booked or confirmed."""
+    """Known gap 2: any login Kafka lets write could write an event the provider never sent. Two go in here, through
+    this Mac's listener, logged in as the harness, which Kafka lets do anything (as a leaked login could): a payment
+    with no signature, and gap 2's own example, a refund.succeeded, signed with a secret that is not the provider's.
+    Each consumer dead-letters both, and nothing is booked or confirmed."""
     booked, payments, refunds = ledger_transactions(), payment_rows(), refund_rows()
     run = uuid.uuid4().hex[:8]
     payment, unsigned, wrong = f"pay_forged_{run}", f"evt_forged_{run}_1", f"evt_forged_{run}_2"
@@ -462,7 +466,7 @@ def test_an_event_written_straight_to_kafka_without_the_providers_signature_is_n
     )
     not_the_providers = signatures.sign(b"not-the-providers-secret", int(time.time()), refund)
     errors = []
-    producer = Producer({"bootstrap.servers": KAFKA})
+    producer = Producer(HARNESS_KAFKA_LOGIN | {"bootstrap.servers": KAFKA})
     for value, headers in (
         (forged_event(unsigned, "payment.succeeded", payment), []),
         (refund, [(signatures.FORWARDED_HEADER, not_the_providers)]),

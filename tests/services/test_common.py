@@ -102,16 +102,43 @@ LOGIN = {
 }
 
 
-def test_the_kafka_login_is_both_settings_or_none():
-    assert kafka_io.login_from_env({}) == {}
+def test_the_kafka_login_needs_both_settings():
+    """Every listener takes a login (known gap 22): a service without one does not start."""
     assert kafka_io.login_from_env(LOGIN_ENV) == LOGIN
     for half in (
+        {},
         {"KAFKA_SASL_USERNAME": "ledger-consumer"},
         {"KAFKA_SASL_PASSWORD": "not-real"},
         LOGIN_ENV | {"KAFKA_SASL_PASSWORD": ""},
     ):
-        with pytest.raises(RuntimeError, match="set both or neither"):
+        with pytest.raises(RuntimeError, match="both needed: every Kafka listener takes a login"):
             kafka_io.login_from_env(half)
+
+
+def test_each_read_logs_in_with_the_login_it_is_given(monkeypatch):
+    """Lag, the topic's end and a group's place up to a point: each makes its admin client with the caller's login."""
+    made = []
+
+    class Admin:
+        def __init__(self, config):
+            made.append(config)
+
+        def list_topics(self, topic, timeout):
+            raise kafka_io.KafkaException("stop here: only the client's settings are looked at")
+
+        def list_consumer_group_offsets(self, requests, request_timeout):
+            raise kafka_io.KafkaException("stop here: only the client's settings are looked at")
+
+    monkeypatch.setattr(kafka_io, "AdminClient", Admin)
+    reads = (
+        lambda: kafka_io.consumer_lag("kafka:9095", "ledger", "t", login=LOGIN),
+        lambda: kafka_io.end_offsets("kafka:9095", "t", login=LOGIN),
+        lambda: kafka_io.not_yet_handled("kafka:9095", "ledger", "t", {0: 1}, login=LOGIN),
+    )
+    for read in reads:
+        with pytest.raises(kafka_io.KafkaException, match="stop here"):
+            read()
+    assert made == [LOGIN | {"bootstrap.servers": "kafka:9095"}] * 3
 
 
 class FakeMeter:

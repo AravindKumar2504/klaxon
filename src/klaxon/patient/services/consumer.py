@@ -339,7 +339,7 @@ def serve(apply: Apply, *, group: str, verb: str, heartbeat_path: str) -> None:
     """Run one consumer until SIGTERM: Kafka from KAFKA_BOOTSTRAP, as this service's own login (kafka_io), the
     group's place in the log, dead letters. The webhook secrets come from WEBHOOK_SECRET_VERSION (v1 by default) and
     WEBHOOK_SECRET_<VERSION>, as the receiver's: one that is missing stops the service."""
-    bootstrap = env_str("KAFKA_BOOTSTRAP", "kafka:9092")
+    bootstrap = env_str("KAFKA_BOOTSTRAP", "kafka:9095")
     login = login_from_env()
     secrets = signatures.secrets_from_env()
     topic = env_str("KAFKA_TOPIC", EVENTS_TOPIC)

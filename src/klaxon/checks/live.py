@@ -71,6 +71,14 @@ READONLY_DSN = os.environ.get(
     "postgresql://klaxon_readonly:klaxon-readonly-dev-only@127.0.0.1:5432/klaxon?hostaddr=127.0.0.1",
 )
 KAFKA_BOOTSTRAP = os.environ.get("KLAXON_KAFKA_BOOTSTRAP", "127.0.0.1:9094")
+# The money check's own Kafka login (known gap 22): kafka-init's ACLs let it see where provider-events ends and where
+# each group is, and nothing else. It reads no message, moves no group, and sees no ACL.
+KAFKA_LOGIN = {
+    "security.protocol": "SASL_PLAINTEXT",
+    "sasl.mechanism": "PLAIN",
+    "sasl.username": "klaxon-readonly",
+    "sasl.password": "klaxon-readonly-kafka-dev-only",
+}
 # trust_env=False: no proxy from the environment or the system settings, so these requests never leave this Mac.
 HTTP = httpx.Client(timeout=10.0, trust_env=False)
 MAX_PAGES = 1000  # of up to 100 records each; a provider that never stops saying "more" is refused
@@ -286,14 +294,14 @@ def pending_deliveries(up_to: int, provider_url: str = PROVIDER_URL, get: Callab
 
 def topic_end(kafka_bootstrap: str = KAFKA_BOOTSTRAP) -> dict[int, int]:
     """Where provider-events ends now: every message written so far is below it."""
-    return end_offsets(kafka_bootstrap, EVENTS_TOPIC)
+    return end_offsets(kafka_bootstrap, EVENTS_TOPIC, login=KAFKA_LOGIN)
 
 
 def groups_not_yet_handled(
     below: dict[int, int], kafka_bootstrap: str = KAFKA_BOOTSTRAP, left: Callable = not_yet_handled
 ) -> dict[str, dict[int, int]]:
     """Per consumer group, per partition: messages below that point it has not handled yet. Every group counts."""
-    return {group: left(kafka_bootstrap, group, EVENTS_TOPIC, below) for group in CONSUMER_GROUPS}
+    return {group: left(kafka_bootstrap, group, EVENTS_TOPIC, below, login=KAFKA_LOGIN) for group in CONSUMER_GROUPS}
 
 
 def wait_until_settled(

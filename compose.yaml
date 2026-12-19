@@ -114,20 +114,44 @@ services:
       # tries IPv6 first while the port listens on IPv4 only).
       KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093,EXTERNAL://:9094,SERVICES://:9095
       KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://127.0.0.1:9094,SERVICES://kafka:9095
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT,SERVICES:SASL_PLAINTEXT
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:SASL_PLAINTEXT,CONTROLLER:SASL_PLAINTEXT,EXTERNAL:SASL_PLAINTEXT,SERVICES:SASL_PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
-      # The services' logins (the held-out fault 2: Aravind's "Yes, each its own", 2026-12-04). Kafka checks every
-      # request against the ACLs kafka-init writes, so each service may do only what it needs. The plain listeners
-      # have no login: what comes through them is ANONYMOUS, a super user. That is Kafka's own tools and this Mac's
-      # reads (the money check, the tests, the faults), a gap a production setup would close with logins there too.
+      # Every listener takes a login (SASL PLAIN; known gap 22), and each takes only its own. The controller takes
+      # Kafka itself (kafka-broker). INTERNAL takes Kafka itself and Kafka's own tools (kafka-admin: kafka-init and the
+      # health check). EXTERNAL takes this Mac's money check (klaxon-readonly) and the harness (klaxon-harness: the
+      # faults and the tests). SERVICES takes our services, each as itself (the held-out fault 2: Aravind's "Yes, each
+      # its own", 2026-12-04). Kafka checks every request against the ACLs kafka-init writes. No listener is plain, so
+      # no request comes in without a login.
       KAFKA_SASL_ENABLED_MECHANISMS: PLAIN
+      KAFKA_SASL_MECHANISM_CONTROLLER_PROTOCOL: PLAIN
+      KAFKA_SASL_MECHANISM_INTER_BROKER_PROTOCOL: PLAIN
+      KAFKA_LISTENER_NAME_CONTROLLER_PLAIN_SASL_JAAS_CONFIG: >-
+        org.apache.kafka.common.security.plain.PlainLoginModule required
+        username="kafka-broker" password="kafka-broker-kafka-dev-only"
+        user_kafka-broker="kafka-broker-kafka-dev-only";
+      KAFKA_LISTENER_NAME_INTERNAL_PLAIN_SASL_JAAS_CONFIG: >-
+        org.apache.kafka.common.security.plain.PlainLoginModule required
+        username="kafka-broker" password="kafka-broker-kafka-dev-only"
+        user_kafka-broker="kafka-broker-kafka-dev-only"
+        user_kafka-admin="kafka-admin-kafka-dev-only";
+      KAFKA_LISTENER_NAME_EXTERNAL_PLAIN_SASL_JAAS_CONFIG: >-
+        org.apache.kafka.common.security.plain.PlainLoginModule required
+        user_klaxon-readonly="klaxon-readonly-kafka-dev-only"
+        user_klaxon-harness="klaxon-harness-kafka-dev-only";
       KAFKA_LISTENER_NAME_SERVICES_PLAIN_SASL_JAAS_CONFIG: >-
         org.apache.kafka.common.security.plain.PlainLoginModule required
         user_webhook-receiver="webhook-receiver-kafka-dev-only"
         user_ledger-consumer="ledger-consumer-kafka-dev-only"
         user_payment-confirmer="payment-confirmer-kafka-dev-only";
       KAFKA_AUTHORIZER_CLASS_NAME: org.apache.kafka.metadata.authorizer.StandardAuthorizer
-      KAFKA_SUPER_USERS: User:ANONYMOUS
+      # These may do anything: Kafka itself, its own tools (kafka-init writes the ACLs), and the harness (a held-out
+      # fault takes an ACL away and gives it back).
+      KAFKA_SUPER_USERS: User:kafka-broker;User:kafka-admin;User:klaxon-harness
+      # Not a Kafka setting (those start with KAFKA_): kafka-admin's login as a client settings file, for the health check.
+      KLAXON_KAFKA_ADMIN_CLIENT: |
+        security.protocol=SASL_PLAINTEXT
+        sasl.mechanism=PLAIN
+        sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username="kafka-admin" password="kafka-admin-kafka-dev-only";
       # A single broker can only keep one copy of each partition.
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
@@ -142,8 +166,9 @@ services:
     ports:
       - "127.0.0.1:9094:9094"
     healthcheck:
-      # A small heap for the check's own JVM, or every check would reserve another 256 MB.
-      test: ["CMD-SHELL", "KAFKA_HEAP_OPTS=-Xmx64m /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      # A small heap for the check's own JVM, or every check would reserve another 256 MB. It logs in as kafka-admin,
+      # from the settings file it writes in /tmp.
+      test: ["CMD-SHELL", "printenv KLAXON_KAFKA_ADMIN_CLIENT > /tmp/kafka-admin.properties && KAFKA_HEAP_OPTS=-Xmx64m /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 --command-config /tmp/kafka-admin.properties > /dev/null 2>&1"]
       interval: 30s
       timeout: 20s
       retries: 3
@@ -161,31 +186,46 @@ services:
     restart: "no"
     environment:
       KAFKA_HEAP_OPTS: -Xmx64m
+      # Kafka's own tools' login (kafka-admin, a super user: it writes the ACLs), as a client settings file.
+      KLAXON_KAFKA_ADMIN_CLIENT: |
+        security.protocol=SASL_PLAINTEXT
+        sasl.mechanism=PLAIN
+        sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username="kafka-admin" password="kafka-admin-kafka-dev-only";
     entrypoint: ["/bin/bash", "-euo", "pipefail", "-c"]
     command:
       - |
-        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
-          --topic provider-events --partitions 3 --replication-factor 1
-        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
-          --topic provider-events-dlq --partitions 1 --replication-factor 1
-        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --describe
+        printenv KLAXON_KAFKA_ADMIN_CLIENT > /tmp/kafka-admin.properties
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --command-config /tmp/kafka-admin.properties \
+          --create --if-not-exists --topic provider-events --partitions 3 --replication-factor 1
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --command-config /tmp/kafka-admin.properties \
+          --create --if-not-exists --topic provider-events-dlq --partitions 1 --replication-factor 1
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --command-config /tmp/kafka-admin.properties \
+          --describe
         # What each service's login may do, and nothing more. The receiver writes the events, and reads both groups'
         # places for the lag it reports. Each consumer reads the events in its own group, and writes what it cannot
         # use to the dead-letter topic. Each also gets Describe (seeing the topic), as kafka-acls.sh's own --producer
         # and --consumer shortcuts give it.
-        /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --add --allow-principal User:webhook-receiver \
-          --operation Write --operation Describe --topic provider-events
-        /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --add --allow-principal User:webhook-receiver \
-          --operation Describe --group ledger --group payment-confirmer
-        /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --add --allow-principal User:ledger-consumer \
-          --operation Read --operation Describe --topic provider-events --group ledger
-        /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --add --allow-principal User:ledger-consumer \
-          --operation Write --operation Describe --topic provider-events-dlq
-        /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --add --allow-principal User:payment-confirmer \
-          --operation Read --operation Describe --topic provider-events --group payment-confirmer
-        /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --add --allow-principal User:payment-confirmer \
-          --operation Write --operation Describe --topic provider-events-dlq
-        /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --list
+        /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --command-config /tmp/kafka-admin.properties \
+          --add --allow-principal User:webhook-receiver --operation Write --operation Describe --topic provider-events
+        /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --command-config /tmp/kafka-admin.properties \
+          --add --allow-principal User:webhook-receiver --operation Describe --group ledger --group payment-confirmer
+        /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --command-config /tmp/kafka-admin.properties \
+          --add --allow-principal User:ledger-consumer --operation Read --operation Describe --topic provider-events \
+          --group ledger
+        /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --command-config /tmp/kafka-admin.properties \
+          --add --allow-principal User:ledger-consumer --operation Write --operation Describe --topic provider-events-dlq
+        /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --command-config /tmp/kafka-admin.properties \
+          --add --allow-principal User:payment-confirmer --operation Read --operation Describe --topic provider-events \
+          --group payment-confirmer
+        /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --command-config /tmp/kafka-admin.properties \
+          --add --allow-principal User:payment-confirmer --operation Write --operation Describe \
+          --topic provider-events-dlq
+        # The money check's login (known gap 22) may see where the events end and where each group is, and nothing
+        # else: it reads no message, moves no group, and sees no ACL.
+        /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --command-config /tmp/kafka-admin.properties \
+          --add --allow-principal User:klaxon-readonly --operation Describe --topic provider-events \
+          --group ledger --group payment-confirmer
+        /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --command-config /tmp/kafka-admin.properties --list
 
   fake-provider:
     <<: *patient-service

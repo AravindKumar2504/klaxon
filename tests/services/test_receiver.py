@@ -141,12 +141,18 @@ def test_the_service_takes_its_secrets_by_the_version_its_settings_name(monkeypa
     monkeypatch.setattr(receiver_app.uvicorn, "run", lambda app, **kwargs: None)
     for name, value in ENV.items():
         monkeypatch.setenv(name, value)
+    monkeypatch.setenv("KAFKA_SASL_USERNAME", "webhook-receiver")
+    monkeypatch.setenv("KAFKA_SASL_PASSWORD", "not-real")
     monkeypatch.setenv("WEBHOOK_SECRET_VERSION", "v2")
     receiver_app.main()
     assert made["secrets"] == [V2]
     monkeypatch.delenv("WEBHOOK_SECRET_VERSION")
     receiver_app.main()
     assert made["secrets"] == [V1]
+    # Every Kafka listener takes a login (known gap 22): without its own, the receiver does not start.
+    monkeypatch.delenv("KAFKA_SASL_PASSWORD")
+    with pytest.raises(RuntimeError, match="both needed: every Kafka listener takes a login"):
+        receiver_app.main()
 
 
 def test_the_receiver_logs_in_to_kafka_as_itself_for_its_writes_and_its_lag(monkeypatch):
@@ -169,7 +175,7 @@ def test_the_receiver_logs_in_to_kafka_as_itself_for_its_writes_and_its_lag(monk
     monkeypatch.setattr(receiver_app.uvicorn, "run", lambda app, **kwargs: None)
     for name, value in ENV.items():
         monkeypatch.setenv(name, value)
-    monkeypatch.setenv("KAFKA_BOOTSTRAP", "kafka:9095")
+    monkeypatch.delenv("KAFKA_BOOTSTRAP", raising=False)  # by default, the services' own listener (known gap 22)
     monkeypatch.setenv("KAFKA_SASL_USERNAME", "webhook-receiver")
     monkeypatch.setenv("KAFKA_SASL_PASSWORD", "not-real")
     receiver_app.main()
@@ -177,6 +183,9 @@ def test_the_receiver_logs_in_to_kafka_as_itself_for_its_writes_and_its_lag(monk
     for bootstrap, given in logins.values():
         assert bootstrap == "kafka:9095" and given.items() >= login.items()
     assert sorted(logins) == ["lag", "publisher"]
+    monkeypatch.setenv("KAFKA_BOOTSTRAP", "elsewhere:9095")
+    receiver_app.main()
+    assert [bootstrap for bootstrap, _ in logins.values()] == ["elsewhere:9095"] * 2
 
 
 def test_the_provider_signs_with_the_receivers_v1_secret_and_v2_is_another():

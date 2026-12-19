@@ -215,7 +215,7 @@ def create_app(
 def main() -> None:
     configure_logging("webhook-receiver")
     telemetry.setup("webhook-receiver")
-    bootstrap = env_str("KAFKA_BOOTSTRAP", "kafka:9092")
+    bootstrap = env_str("KAFKA_BOOTSTRAP", "kafka:9095")
     login = login_from_env()
     publisher = KafkaPublisher(bootstrap, client_id="webhook-receiver", login=login)
     observe_consumer_lag(bootstrap, login=login)

@@ -48,3 +48,23 @@ stringData:
     user_webhook-receiver="webhook-receiver-kafka-dev-only"
     user_ledger-consumer="ledger-consumer-kafka-dev-only"
     user_payment-confirmer="payment-confirmer-kafka-dev-only";
+  # Every other listener's logins (known gap 22): Kafka itself on the controller's and the internal one, Kafka's own
+  # tools on the internal one, this Mac's money check and harness on the external one. And kafka-admin's login as a
+  # client settings file, for kafka-init and Kafka's probes.
+  KAFKA_CONTROLLER_JAAS_CONFIG: >-
+    org.apache.kafka.common.security.plain.PlainLoginModule required
+    username="kafka-broker" password="kafka-broker-kafka-dev-only"
+    user_kafka-broker="kafka-broker-kafka-dev-only";
+  KAFKA_INTERNAL_JAAS_CONFIG: >-
+    org.apache.kafka.common.security.plain.PlainLoginModule required
+    username="kafka-broker" password="kafka-broker-kafka-dev-only"
+    user_kafka-broker="kafka-broker-kafka-dev-only"
+    user_kafka-admin="kafka-admin-kafka-dev-only";
+  KAFKA_EXTERNAL_JAAS_CONFIG: >-
+    org.apache.kafka.common.security.plain.PlainLoginModule required
+    user_klaxon-readonly="klaxon-readonly-kafka-dev-only"
+    user_klaxon-harness="klaxon-harness-kafka-dev-only";
+  KAFKA_ADMIN_CLIENT_CONFIG: |
+    security.protocol=SASL_PLAINTEXT
+    sasl.mechanism=PLAIN
+    sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username="kafka-admin" password="kafka-admin-kafka-dev-only";

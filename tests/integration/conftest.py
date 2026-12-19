@@ -2,6 +2,7 @@
 
 Each PostgreSQL test gets a scratch database built from docker/postgres/initdb/20-schema.sql and dropped
 afterwards, so the stack's own data is never touched. The passwords are the local development ones in compose.yaml.
+Kafka's tests log in as the harness (known gap 22): they make and delete topics, which only a super user may.
 """
 
 import uuid
@@ -12,6 +13,7 @@ import pytest
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
+from klaxon.faults import HARNESS_KAFKA_LOGIN
 from klaxon.patient.stack import REPO
 
 PASSWORDS = {
@@ -23,6 +25,7 @@ PASSWORDS = {
 }
 SCHEMA_SQL = (REPO / "docker" / "postgres" / "initdb" / "20-schema.sql").read_text()
 KAFKA = "127.0.0.1:9094"
+KAFKA_LOGIN = HARNESS_KAFKA_LOGIN
 
 
 def dsn(role: str, database: str) -> str:

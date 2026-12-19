@@ -26,6 +26,9 @@ spec:
           image: apache/kafka:4.3.1
           env:
             - { name: KAFKA_HEAP_OPTS, value: "-Xmx64m" }
+            # Kafka's own tools' login (kafka-admin), as compose.yaml has it (known gap 22)
+            - name: KLAXON_KAFKA_ADMIN_CLIENT
+              valueFrom: { secretKeyRef: { name: patient-dev-secrets, key: KAFKA_ADMIN_CLIENT_CONFIG } }
           # compose.yaml's cap_drop and no-new-privileges: no capability, no way to gain one.
           securityContext:
             allowPrivilegeEscalation: false
@@ -33,25 +36,35 @@ spec:
           command: ["/bin/bash", "-euo", "pipefail", "-c"]
           args:
             - |
-              /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
-                --topic provider-events --partitions 3 --replication-factor 1
-              /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists \
-                --topic provider-events-dlq --partitions 1 --replication-factor 1
-              /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --describe
+              printenv KLAXON_KAFKA_ADMIN_CLIENT > /tmp/kafka-admin.properties
+              /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --command-config /tmp/kafka-admin.properties \
+                --create --if-not-exists --topic provider-events --partitions 3 --replication-factor 1
+              /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --command-config /tmp/kafka-admin.properties \
+                --create --if-not-exists --topic provider-events-dlq --partitions 1 --replication-factor 1
+              /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --command-config /tmp/kafka-admin.properties \
+                --describe
               # What each service's login may do, and nothing more. The receiver writes the events, and reads both groups'
               # places for the lag it reports. Each consumer reads the events in its own group, and writes what it cannot
               # use to the dead-letter topic. Each also gets Describe (seeing the topic), as kafka-acls.sh's own --producer
               # and --consumer shortcuts give it.
-              /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --add --allow-principal User:webhook-receiver \
-                --operation Write --operation Describe --topic provider-events
-              /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --add --allow-principal User:webhook-receiver \
-                --operation Describe --group ledger --group payment-confirmer
-              /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --add --allow-principal User:ledger-consumer \
-                --operation Read --operation Describe --topic provider-events --group ledger
-              /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --add --allow-principal User:ledger-consumer \
-                --operation Write --operation Describe --topic provider-events-dlq
-              /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --add --allow-principal User:payment-confirmer \
-                --operation Read --operation Describe --topic provider-events --group payment-confirmer
-              /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --add --allow-principal User:payment-confirmer \
-                --operation Write --operation Describe --topic provider-events-dlq
-              /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --list
+              /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --command-config /tmp/kafka-admin.properties \
+                --add --allow-principal User:webhook-receiver --operation Write --operation Describe --topic provider-events
+              /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --command-config /tmp/kafka-admin.properties \
+                --add --allow-principal User:webhook-receiver --operation Describe --group ledger --group payment-confirmer
+              /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --command-config /tmp/kafka-admin.properties \
+                --add --allow-principal User:ledger-consumer --operation Read --operation Describe --topic provider-events \
+                --group ledger
+              /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --command-config /tmp/kafka-admin.properties \
+                --add --allow-principal User:ledger-consumer --operation Write --operation Describe --topic provider-events-dlq
+              /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --command-config /tmp/kafka-admin.properties \
+                --add --allow-principal User:payment-confirmer --operation Read --operation Describe --topic provider-events \
+                --group payment-confirmer
+              /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --command-config /tmp/kafka-admin.properties \
+                --add --allow-principal User:payment-confirmer --operation Write --operation Describe \
+                --topic provider-events-dlq
+              # The money check's login (known gap 22) may see where the events end and where each group is, and nothing
+              # else: it reads no message, moves no group, and sees no ACL.
+              /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --command-config /tmp/kafka-admin.properties \
+                --add --allow-principal User:klaxon-readonly --operation Describe --topic provider-events \
+                --group ledger --group payment-confirmer
+              /opt/kafka/bin/kafka-acls.sh --bootstrap-server kafka:9092 --command-config /tmp/kafka-admin.properties --list

@@ -503,8 +503,9 @@ def test_retries_and_dead_letters_start_at_zero_for_each_consumer(telemetry):
     assert letters == {"bad_event": 0, "refused_values": 0, "bad_signature": 0}
 
 
-def made_up_serve(monkeypatch) -> dict:
-    """serve(), with every outside part made up: what it made, and the settings it gave the loop ("loop")."""
+def made_up_serve(monkeypatch, without: tuple[str, ...] = ()) -> dict:
+    """serve(), with every outside part made up and no Kafka address given: what it made, and the settings it gave the
+    loop ("loop"). `without` names settings of its Kafka login to leave out."""
     from klaxon.patient.services import consumer as module
 
     made = {}
@@ -534,9 +535,11 @@ def made_up_serve(monkeypatch) -> dict:
     )
     monkeypatch.setattr(module, "EventConsumer", Run)
     monkeypatch.setattr(module.signal, "signal", lambda *args: None)
-    monkeypatch.setenv("KAFKA_BOOTSTRAP", "kafka:9095")
+    monkeypatch.delenv("KAFKA_BOOTSTRAP", raising=False)  # by default, the services' own listener (known gap 22)
     monkeypatch.setenv("KAFKA_SASL_USERNAME", "ledger-consumer")
     monkeypatch.setenv("KAFKA_SASL_PASSWORD", "not-real")
+    for name in without:
+        monkeypatch.delenv(name)
     module.serve(lambda event, source: "posted", group=LEDGER_GROUP, verb="book", heartbeat_path="/nonexistent/beat")
     return made
 
@@ -568,6 +571,15 @@ def test_the_consumers_check_with_the_secrets_of_the_versions_named_as_the_recei
     if version is not None:
         monkeypatch.setenv("WEBHOOK_SECRET_VERSION", version)
     assert made_up_serve(monkeypatch)["loop"]["secrets"] == secrets
+
+
+@pytest.mark.parametrize(
+    "without", [("KAFKA_SASL_USERNAME",), ("KAFKA_SASL_PASSWORD",), ("KAFKA_SASL_USERNAME", "KAFKA_SASL_PASSWORD")]
+)
+def test_a_consumer_without_its_kafka_login_does_not_start(monkeypatch, webhook_secrets, without):
+    """Every Kafka listener takes a login (known gap 22): with half of one, or none, a consumer stops at the start."""
+    with pytest.raises(RuntimeError, match="both needed: every Kafka listener takes a login"):
+        made_up_serve(monkeypatch, without)
 
 
 def test_a_consumer_without_its_webhook_secret_does_not_start(monkeypatch):

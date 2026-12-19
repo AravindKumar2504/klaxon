@@ -148,10 +148,7 @@ func plainLogin(t *testing.T, client *kgo.Client) (string, string) {
 	return mechanisms[0].Name(), string(sent)
 }
 
-func TestTheKafkaLoginIsBothSettingsOrNone(t *testing.T) {
-	if login, err := kafkaLogin(lookup(map[string]string{})); err != nil || login != nil {
-		t.Errorf("neither set: %v, %v", login, err)
-	}
+func TestTheKafkaLoginNeedsBothSettings(t *testing.T) {
 	both := map[string]string{"KAFKA_SASL_USERNAME": "webhook-receiver", "KAFKA_SASL_PASSWORD": "not-real"}
 	login, err := kafkaLogin(lookup(both))
 	if err != nil {
@@ -166,6 +163,7 @@ func TestTheKafkaLoginIsBothSettingsOrNone(t *testing.T) {
 		t.Errorf("the publisher logs in with %s %q", name, sent)
 	}
 	for _, half := range []map[string]string{
+		{}, // neither: every listener takes a login (known gap 22)
 		{"KAFKA_SASL_USERNAME": "webhook-receiver"},
 		{"KAFKA_SASL_PASSWORD": "not-real"},
 		{"KAFKA_SASL_USERNAME": "webhook-receiver", "KAFKA_SASL_PASSWORD": ""},

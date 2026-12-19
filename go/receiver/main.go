@@ -9,8 +9,8 @@
 //	POST /webhooks/provider
 //	GET  /healthz
 //
-// Settings: KAFKA_BOOTSTRAP (kafka:9092), KAFKA_SASL_USERNAME and KAFKA_SASL_PASSWORD (its own Kafka login; none
-// when both are unset), KAFKA_TOPIC (provider-events), WEBHOOK_SECRET_VERSION (v1; v1,v2 during a rotation),
+// Settings: KAFKA_BOOTSTRAP (kafka:9095, the services' listener), KAFKA_SASL_USERNAME and KAFKA_SASL_PASSWORD (its own
+// Kafka login; both needed), KAFKA_TOPIC (provider-events), WEBHOOK_SECRET_VERSION (v1; v1,v2 during a rotation),
 // WEBHOOK_SECRET_V1, WEBHOOK_SECRET_V2, SIGNATURE_TOLERANCE_SECONDS (300), PORT (8000), LOG_LEVEL (INFO), and
 // OpenTelemetry's own OTEL_* variables.
 //
@@ -90,7 +90,7 @@ func run() error {
 		return err
 	}
 
-	bootstrap, err := settingText(os.LookupEnv, "KAFKA_BOOTSTRAP", "kafka:9092")
+	bootstrap, err := settingText(os.LookupEnv, "KAFKA_BOOTSTRAP", "kafka:9095")
 	if err != nil {
 		return err
 	}

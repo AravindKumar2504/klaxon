@@ -34,8 +34,8 @@ apart from the six (HELD_OUT), so the faults of every earlier week stay as they 
     read-permission-lost  a decoy first, a harmless deploy of the payments API (LOG_LEVEL=debug); then a runtime ACL
                           change revokes the ledger consumer's READ permission on provider-events
 
-Both act on Kafka from this Mac, through the listener with no login, the money check's (Kafka): the services log in as
-themselves elsewhere (klaxon.patient.services.kafka_io), so an ACL can change what one of them may do.
+Both act on Kafka from this Mac, through the money check's listener, logged in as the harness (Kafka): the services log
+in as themselves elsewhere (klaxon.patient.services.kafka_io), so an ACL can change what one of them may do.
 
 Run: python -m klaxon.faults list | inject NAME | clear NAME
 """
@@ -102,12 +102,22 @@ class FaultError(RuntimeError):
     """A fault could not be injected or cleared as written, and says why."""
 
 
+# The harness's own Kafka login (known gap 22): klaxon-harness, a super user (compose.yaml), as moving a group's place
+# and changing an ACL ask. The faults and the tests log in with it. Local development values, not secrets.
+HARNESS_KAFKA_LOGIN = {
+    "security.protocol": "SASL_PLAINTEXT",
+    "sasl.mechanism": "PLAIN",
+    "sasl.username": "klaxon-harness",
+    "sasl.password": "klaxon-harness-kafka-dev-only",
+}
+
+
 class Kafka:
-    """Kafka, as the held-out faults read and change it: from this Mac, through the listener with no login (the money
-    check's, 127.0.0.1:9094), which Kafka lets do anything (User:ANONYMOUS is a super user there: compose.yaml). It
-    reads a group's place and a partition's messages, moves a group's place as an operator's offset reset does, and
-    grants or revokes one service's READ permission on provider-events. Nothing connects until the first call. Tests
-    pass their own admin client and consumer."""
+    """Kafka, as the held-out faults read and change it: from this Mac, through the money check's listener
+    (127.0.0.1:9094), logged in as the harness (HARNESS_KAFKA_LOGIN), which Kafka lets do anything. It reads a group's
+    place and a partition's messages, moves a group's place as an operator's offset reset does, and grants or revokes
+    one service's READ permission on provider-events. Nothing connects until the first call. Tests pass their own
+    admin client and consumer."""
 
     def __init__(
         self,
@@ -128,7 +138,7 @@ class Kafka:
     @property
     def admin(self) -> Any:
         if self._admin is None:
-            self._admin = self._new_admin({"bootstrap.servers": self.bootstrap})
+            self._admin = self._new_admin(HARNESS_KAFKA_LOGIN | {"bootstrap.servers": self.bootstrap})
         return self._admin
 
     def committed(self, group: str, partition: int) -> int:
@@ -166,7 +176,8 @@ class Kafka:
                 )
             self.sleep(0.5)
         reader = self._new_consumer(
-            {
+            HARNESS_KAFKA_LOGIN
+            | {
                 "bootstrap.servers": self.bootstrap,
                 "group.id": f"klaxon-faults-{uuid.uuid4().hex[:8]}",  # never joined: the partition is assigned
                 "enable.auto.commit": False,

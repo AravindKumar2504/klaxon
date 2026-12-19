@@ -16,8 +16,8 @@ or stop while the other keeps going.
 
 Logins (fault 2 of the held-out faults: Aravind's "Yes, each its own", 2026-12-04): each service logs in to Kafka as
 itself (SASL PLAIN, KAFKA_SASL_USERNAME and KAFKA_SASL_PASSWORD), and Kafka lets it do only what kafka-init's ACLs
-allow it. With neither setting there is no login: this Mac's own reads (the money check, the tests, the faults) go
-through a listener with none.
+allow it. Every listener takes a login (known gap 22), so a service without one does not start, and each read below
+takes the login it uses: this Mac's money check reads as klaxon-readonly (klaxon.checks.live).
 """
 
 from __future__ import annotations
@@ -55,12 +55,12 @@ class PublishError(Exception):
 
 def login_from_env(environ: Mapping[str, str] = os.environ) -> dict[str, str]:
     """This service's own Kafka login, as librdkafka settings: SASL PLAIN, from KAFKA_SASL_USERNAME and
-    KAFKA_SASL_PASSWORD. Neither set: none (a plain connection). One without the other stops the service."""
+    KAFKA_SASL_PASSWORD. Every listener takes a login (known gap 22): without both, the service does not start."""
     username, password = environ.get("KAFKA_SASL_USERNAME", ""), environ.get("KAFKA_SASL_PASSWORD", "")
-    if not username and not password:
-        return {}
     if not username or not password:
-        raise RuntimeError("KAFKA_SASL_USERNAME and KAFKA_SASL_PASSWORD go together: set both or neither")
+        raise RuntimeError(
+            "KAFKA_SASL_USERNAME and KAFKA_SASL_PASSWORD are both needed: every Kafka listener takes a login"
+        )
     return {
         "security.protocol": "SASL_PLAINTEXT",
         "sasl.mechanism": "PLAIN",
@@ -195,11 +195,21 @@ def _offsets(admin: AdminClient, topic: str, partitions: list[int], spec: Offset
     return {tp.partition: future.result(timeout).offset for tp, future in futures.items()}
 
 
+def _admin(bootstrap: str, login: Mapping[str, str] | None) -> AdminClient:
+    """An admin client that logs in with this login: every listener takes one (known gap 22)."""
+    return AdminClient(dict(login or {}) | {"bootstrap.servers": bootstrap})
+
+
 def consumer_lag(
-    bootstrap: str, group_id: str, topic: str, timeout: float = 5.0, admin: AdminClient | None = None
+    bootstrap: str,
+    group_id: str,
+    topic: str,
+    timeout: float = 5.0,
+    admin: AdminClient | None = None,
+    login: Mapping[str, str] | None = None,
 ) -> dict[int, int]:
     """Per partition: how many messages the group has not committed yet."""
-    admin = admin or AdminClient({"bootstrap.servers": bootstrap})
+    admin = admin or _admin(bootstrap, login)
     partitions = _partitions(admin, topic, timeout)
     committed = _committed(admin, group_id, topic, partitions, timeout)
     end = _offsets(admin, topic, partitions, OffsetSpec.latest(), timeout)
@@ -211,9 +221,15 @@ def consumer_lag(
     return lag
 
 
-def end_offsets(bootstrap: str, topic: str, timeout: float = 5.0, admin: AdminClient | None = None) -> dict[int, int]:
+def end_offsets(
+    bootstrap: str,
+    topic: str,
+    timeout: float = 5.0,
+    admin: AdminClient | None = None,
+    login: Mapping[str, str] | None = None,
+) -> dict[int, int]:
     """Per partition: the offset the next message will get. Every message written so far is below it."""
-    admin = admin or AdminClient({"bootstrap.servers": bootstrap})
+    admin = admin or _admin(bootstrap, login)
     return _offsets(admin, topic, _partitions(admin, topic, timeout), OffsetSpec.latest(), timeout)
 
 
@@ -224,13 +240,14 @@ def not_yet_handled(
     below: Mapping[int, int],
     timeout: float = 5.0,
     admin: AdminClient | None = None,
+    login: Mapping[str, str] | None = None,
 ) -> dict[int, int]:
     """Per partition: how many of the messages below these offsets the group has not committed yet.
 
     Lag counts up to the end of the log, and the end keeps moving while traffic flows. This counts up to a
     fixed point instead, so a group that keeps up with the traffic does reach it.
     """
-    admin = admin or AdminClient({"bootstrap.servers": bootstrap})
+    admin = admin or _admin(bootstrap, login)
     partitions = sorted(below)
     committed = _committed(admin, group_id, topic, partitions, timeout)
     start = _offsets(admin, topic, partitions, OffsetSpec.earliest(), timeout)
@@ -274,7 +291,7 @@ def observe_consumer_lag(
     A consumer stuck retrying one message still shows a growing lag, and a stopped one too, because the
     measurement does not depend on the consumer itself. It runs each time the metrics are exported.
     """
-    admin = AdminClient(dict(login or {}) | {"bootstrap.servers": bootstrap})
+    admin = _admin(bootstrap, login)
     groups = tuple(groups)
 
     def measure(options: CallbackOptions) -> list[Observation]:

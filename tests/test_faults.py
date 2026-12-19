@@ -845,6 +845,32 @@ def test_the_held_out_faults_change_kafka_only_on_this_mac(bootstrap):
     assert made == []  # nothing connects until the first call
 
 
+def test_the_faults_log_in_to_kafka_as_the_harness():
+    """Known gap 22: every listener takes a login. The faults' (and the tests') is klaxon-harness, a super user, as
+    moving a group's place and changing an ACL ask (tests/test_kafka_logins.py)."""
+    admin, configs, readers = FakeAdmin(), [], []
+
+    def made_admin(config):
+        configs.append(config)
+        return admin
+
+    def reader(config):
+        readers.append(FakeReader(config, {120: b"a"}))
+        return readers[-1]
+
+    kafka = faults.Kafka(admin=made_admin, consumer=reader, sleep=lambda s: None, clock=lambda: 0.0)
+    assert kafka.committed(LEDGER_GROUP, 1) == 120 and kafka.messages(1, 120, 1, 1.0) == [(120, b"a")]
+    assert configs == [faults.HARNESS_KAFKA_LOGIN | {"bootstrap.servers": faults.KAFKA_BOOTSTRAP}]
+    (used,) = readers
+    assert used.config.items() >= faults.HARNESS_KAFKA_LOGIN.items()
+    assert faults.HARNESS_KAFKA_LOGIN == {
+        "security.protocol": "SASL_PLAINTEXT",
+        "sasl.mechanism": "PLAIN",
+        "sasl.username": "klaxon-harness",
+        "sasl.password": "klaxon-harness-kafka-dev-only",
+    }
+
+
 def test_kafka_moves_the_ledger_groups_offset_once_the_group_is_empty_and_checks_it_moved():
     admin, slept = FakeAdmin(), []
     kafka = faults.Kafka(admin=lambda config: admin, sleep=slept.append, clock=lambda: 0.0)

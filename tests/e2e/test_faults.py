@@ -60,7 +60,8 @@ def until(condition, timeout: float, every: float = 1.0):
 def dead_letters() -> list[dict]:
     """Every message on the dead-letter topic: the consumer that refused it, where it came from, and why."""
     reader = Consumer(
-        {"bootstrap.servers": KAFKA, "group.id": f"e2e-dlq-{uuid.uuid4().hex[:8]}", "auto.offset.reset": "earliest"}
+        faults.HARNESS_KAFKA_LOGIN
+        | {"bootstrap.servers": KAFKA, "group.id": f"e2e-dlq-{uuid.uuid4().hex[:8]}", "auto.offset.reset": "earliest"}
     )
     reader.subscribe([DLQ_TOPIC])
     out, quiet_since = [], time.monotonic()
@@ -77,7 +78,7 @@ def dead_letters() -> list[dict]:
 
 
 def ledger_behind() -> dict[int, int]:
-    return consumer_lag(KAFKA, LEDGER_GROUP, EVENTS_TOPIC)
+    return consumer_lag(KAFKA, LEDGER_GROUP, EVENTS_TOPIC, login=faults.HARNESS_KAFKA_LOGIN)
 
 
 def test_a_poison_message_stops_the_retrying_ledger_and_the_rollback_drains_it(fault_stack):

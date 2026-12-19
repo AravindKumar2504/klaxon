@@ -129,7 +129,7 @@ kind-reader: ## a token of klaxon-reader, which may only read, for Klaxon's tool
 kind-check: ## on the kind cluster, the money check again and again while traffic flows (CHECKS=20, RATE=5), saved to evidence/week6/kind/
 	$(PY) -m klaxon.patient.cluster check --checks $(or $(CHECKS),20) --rate $(or $(RATE),5)
 
-test-kind: ## the kind cluster's guardrails, asked of Kubernetes: what Klaxon's rollback may change, Pod Security, each container's lockdown (make kind-up first)
+test-kind: ## the kind cluster's guardrails, asked of Kubernetes: what Klaxon's rollback may change, Pod Security, each container's lockdown; and Kafka's logins (make kind-up first)
 	$(PY) -m pytest -q -m kind
 
 test-integration: ## tests against the running stack's PostgreSQL and Kafka (make up first)
