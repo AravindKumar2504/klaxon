@@ -1527,3 +1527,28 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
   - **A consumer with no secret does not start.** It would dead-letter every event.
   - **The end-to-end test writes through `127.0.0.1:9094`.** It is a listener with no login (gap 22), the way in for any process on this Mac.
   - **On kind, the money check without saving it.** `make kind-check` writes its result into `evidence/week6/kind/`, which the check he approved did not include. So on kind, a 10-second burst of traffic and `make check` on the cluster's ports showed that real events still book there, and wrote nothing.
+
+## 2026-12-17 (known gap 22: a login on every Kafka listener)
+
+- **Known gap 22's fix** ("A production setup would put a login on every listener"), at his word: "Do this task here: “Klaxon gap 22: a login on every Kafka listener”" (2026-12-17). Offline first. The live checks and any commit wait for his word. It merges after Dec 20, at his word, after `claude/cluster-guardrails` and `claude/optimistic-chatelet-f4ecd9`, so the packet's freeze on Dec 18 sees none of it.
+- Defaults, for his review:
+  - **A branch of its own, `claude/kafka-logins`,** cut from gap 2's (`1dfd16e`) in the same folder. Gap 2's branch stays at `1dfd16e`, and this one can be reviewed, or dropped, on its own.
+  - **SASL PLAIN on every listener,** as the services' listener already had. No TLS and no SCRAM: on the local demo, only this Mac and the stack's own network carry the passwords.
+  - **The controller's listener too.** Gap 22 named two listeners with no login, but the controller's (`9093`) had none either. It now takes only Kafka itself.
+  - **One login per role.** `kafka-broker` for Kafka itself, `kafka-admin` for Kafka's own tools, `klaxon-readonly` for the money check, `klaxon-harness` for the faults and the tests. The services keep theirs.
+  - **Each listener takes only the logins that use it.** The controller's: `kafka-broker`. `kafka:9092`: `kafka-broker` and `kafka-admin`. `127.0.0.1:9094`: `klaxon-readonly` and `klaxon-harness`. `kafka:9095`: the three services. So a service's password is refused on this Mac's listener, and the harness's is refused on the services'.
+  - **Three may do anything: `kafka-broker`, `kafka-admin` and `klaxon-harness`.** Kafka itself needs it, kafka-init writes the ACLs, and a held-out fault takes an ACL away and gives it back, which only the cluster's Alter right allows. A login with that right can give itself any other, so narrower rights for the harness would not make it weaker.
+  - **The money check's login may only look:** Describe on `provider-events` and on the groups `ledger` and `payment-confirmer`. That is what reading where the topic ends and where each group is asks for. It reads no message, writes nothing, moves no group, and sees no ACL.
+  - **Passwords `<name>-kafka-dev-only`,** as the services' are: local development values in the repo, like the database's.
+  - **Kafka's tools take kafka-admin's login from `KLAXON_KAFKA_ADMIN_CLIENT`,** written to a file in /tmp with `printenv`. The name does not start with `KAFKA_`, so the image does not read it as a Kafka setting. No `$` appears in a command, so Compose changes nothing in it, and kind's commands stay equal to compose.yaml's.
+  - **On kind, every login from the Secret Kafka already reads** (`patient-dev-secrets`), as the services' listener's did.
+  - **A service with no login does not start,** as one with half a login already did not. Each one's default address moves to `kafka:9095`, its own listener.
+  - **The faults and the tests share one login,** `klaxon.faults.HARNESS_KAFKA_LOGIN`. The money check's is `klaxon.checks.live.KAFKA_LOGIN`.
+  - **The forged-event test (known gap 2) writes as the harness.** It stands for a login that may write anything, as a leaked one could.
+  - **The live tests try only what Kafka must refuse, and could do no harm if it did not:** the ledger's place set to where it already is, and an event both consumers would dead-letter, unsigned.
+  - **No test of the Go receiver's default address,** and no mutant for it. Compose and kind always set it, and the Go tests do not run `main`.
+  - **Gap 22's entry and gap 2's in STATUS's list stay as they are** until the live checks pass. Then, at his word, each will be marked closed in place, as gaps 1 and 3 were.
+  - **A question for him: the held-out faults' own files.** They are outside the repo and were not read. If one makes its own Kafka client through `127.0.0.1:9094`, without `faults.Kafka`, it now needs a login.
+- After the first live run (2026-12-18), one more default, for his review:
+  - **The test that the money check's login sees no ACL takes an empty answer, if the harness's login sees the ACLs.** Kafka refuses the money check's login: Kafka's own tool, logged in with it, got "needs DESCRIBE permission". But librdkafka 2.16.0, under the Python client the money check and the tests use, hands that refusal to Python as an empty list, with no error. So the harness asks too, and must see the money check's own ACLs. Then an empty answer to the money check's login is a refusal, not a cluster with no ACLs. A CLUSTER_AUTHORIZATION_FAILED error is taken too, in case a later librdkafka reports it. A grant of Describe on the cluster to the money check's login, made for this check and removed after, made the test fail.
+- **"Commit, close gaps"** (Aravind, 2026-12-18, after the live checks): gaps 2 and 22 are marked closed in place in STATUS's list, as gaps 1 and 3 were, each with what remains. This branch is committed locally in two commits, the code and tests, then these docs. Not pushed.
