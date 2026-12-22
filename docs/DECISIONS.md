@@ -1631,3 +1631,21 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
   - **One live check of the merged code,** on Compose and on kind, as each branch had.
   - **STATUS line 3 now points to the closing state,** edited in place. The rest of that paragraph stands as of 2026-12-15.
   - **"Line 141" stays as written** in the sections before this one. The README's count has been on line 157 since the screenshots' section went in above it.
+
+## 2026-12-22 (a review's three asks, and the release `v1.0.0`)
+
+- **"Push it"** (Aravind, 2026-12-22, after the packet was graded): `d612888`, the closing state, was pushed to `main` at 20:51 UTC. CI run 51166769878 passed.
+- **All three of a review's asks** (at his word, 2026-12-22): a direct link to the exact recording beside its hash; release steps, by version, that another person can follow; and the timed gate kept apart from broad claims about safety. Committed locally (`198c262`, then these docs). Publishing waits for his yes (STATUS, at the end).
+- Defaults, for his review:
+  - **The film's link is to a GitHub release asset.** It serves the exact file, so its SHA-256 checks. A video site would re-encode it, and the hash would not match.
+  - **The release is `v1.0.0`:** a git tag on the docs commit, and a GitHub release. The package's version moved from 0.0.1 to 1.0.0 to match. Older runs keep 0.0.1 in their records.
+  - **The steps clone the tag,** and a table says what each tag prints. `final-freeze` is in it, since the packet's steps expect its count.
+  - **The demo run's replay joined the steps.** It shows the model's part reproduces offline, with no Docker.
+  - **The opening keeps "acts only on its own local demo system".** The gate has its own sentence, with its limit.
+  - **The credit line says "typed 12 of the 13 approvals",** linked to the gate's section, which says who typed the 13th. "Approved every action" stopped being true on 2026-12-13.
+  - **The lead says how a rollback is approved, not who approves it:** it "waits for the request's id to be typed in a terminal".
+  - **The demo's second caption** says "Klaxon asked and waited, with 10 minutes on the gate's clock", not "Klaxon can only ask".
+  - **The claims about safety under the gate are three the README already made,** each with its evidence named: the eight read-only tools, the checks in code that refuse a remote Docker or cluster, and the injection pass.
+  - **The film is explained, not changed.** Its card "It cannot act on its own" means the gate, and its card "What this does not show" gives the gate's limit. The film stays the file he approved, so its hash holds.
+  - **The package's opening docstring** (week 3: "in progress", "It acts on nothing yet") now says what Klaxon does.
+  - **STATUS line 3 points to this work,** edited in place.

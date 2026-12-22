@@ -1845,3 +1845,15 @@ Be ready to explain:
 - *Why wait to push?* The packet's steps clone `main` and expect `make test` to print 4354 passed, its count at `eb8ac19`. The merged code prints 4602.
 - *How do you know the merges are right?* The counts add up exactly. 4469 tests passed at `c5cd914`. The bug fixes added 57 and gap 20 added 76, and the merged code passed 4602. The mutants: 1,997, plus 32 and 67, is 2,096. The one code file both sides changed had all its mutants run again, with those of the files its tests compare: 195 of 195 caught. And the live checks passed on Compose and on kind.
 - *What is still yours?* The defaults in `DECISIONS.md` (98, in seven sections), the held-out faults' two questions, and the push.
+
+## A review's three asks, and the release `v1.0.0` (2026-12-22)
+
+Be ready to explain:
+- *What did the review ask for?* A direct link to the exact recording beside its hash. Release steps, by version, that another person can follow. And the timed gate kept apart from broad claims about safety.
+- *Why a GitHub release for the film?* A release asset is the exact file, so `shasum -a 256` on a download prints the hash in the README. A video site re-encodes, and the hash would not match.
+- *Why clone a tag?* `main` moves. The packet's steps cloned `main` and expected 4354 passed, but `main` prints 4602 now. A tag fixes the files: `--branch final-freeze` gives 4354, `--branch v1.0.0` gives 4602.
+- *Why version 1.0.0 in the code?* So the package says what the tag says. A run made at the release records 1.0.0.
+- *What is the difference between the gate and a claim about safety?* The gate is a mechanism with a clock. A run waits up to 10 minutes for its request's id to be typed, and logs each step. That shows an approval was on file. It cannot show who gave it: any process running as you can make a terminal and type, or write the decision file. A claim about safety needs its own evidence: the tools' code, the checks that refuse a remote Docker or cluster, the injection pass.
+- *Why does the README say 12 of 13 now?* On 2026-12-13 a script typed the second filmed run's approval, at your word. Its record says "typed at a terminal", like yours. That is the gate's limit, shown by your own evidence, so "approved every action" was no longer true.
+- *How was it checked?* The offline tests (4602 passed), the demo's replay ("Reproduced"), lint, every README link, and the steps from a clone of each tag: `final-freeze` printed 4354 passed, `v1.0.0` 4602.
+- *What is still yours?* One yes to publish: the push, the tag, the GitHub release, and the film made public.
