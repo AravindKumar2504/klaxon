@@ -1788,3 +1788,10 @@ Be ready to explain:
 - *Why does the ACL test take an empty answer?* Kafka refuses the money check's login: its own tool, with that login, says "needs DESCRIBE permission". But librdkafka 2.16, the library under the Python client, hands that refusal over as an empty list, with no error. So the harness asks too, and must see the ACLs that are there. Then the money check's empty answer means "refused", not "no ACLs". A grant made for the check, then removed, made the test fail, so it still catches a login that sees too much.
 - *Why did that test fail on its first live run?* It made its client inline, and nothing held it. Python closed the client as soon as the call returned, before Kafka answered, so the request ended unanswered (`_DESTROY`). The other checks keep their clients in a variable, and now this one does too.
 - *Are gaps 2 and 22 closed?* Yes, at your word (2026-12-18), after the live checks. What remains: a login that may write the topic can still write a copy of a real event (a duplicate, applied once), and the key and the other headers are not signed. The passwords are local values in the repo, and PLAIN without TLS suits only the local demo.
+
+## The README's screenshots (2026-12-22)
+
+Be ready to explain:
+- *Where do the pictures come from?* The panel's own page for the 12/07 demo run, served by `make panel` and captured by headless Chrome. They show saved files. Nothing ran again to make them.
+- *Why does the diagnosis say the graders' verdicts are held back?* The panel hides them until you label a run, so your label stays blind. You never labeled this run, so they stay hidden.
+- *Why does the money stay wrong after a passing verification?* Verification passes on health and on the cause being gone. The money is reported apart: the rollback stopped new damage but repaired none. Your repair fixed the books, and the next `make check` passed.

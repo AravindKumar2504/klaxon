@@ -1552,3 +1552,12 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
 - After the first live run (2026-12-18), one more default, for his review:
   - **The test that the money check's login sees no ACL takes an empty answer, if the harness's login sees the ACLs.** Kafka refuses the money check's login: Kafka's own tool, logged in with it, got "needs DESCRIBE permission". But librdkafka 2.16.0, under the Python client the money check and the tests use, hands that refusal to Python as an empty list, with no error. So the harness asks too, and must see the money check's own ACLs. Then an empty answer to the money check's login is a refusal, not a cluster with no ACLs. A CLUSTER_AUTHORIZATION_FAILED error is taken too, in case a later librdkafka reports it. A grant of Describe on the cluster to the money check's login, made for this check and removed after, made the test fail.
 - **"Commit, close gaps"** (Aravind, 2026-12-18, after the live checks): gaps 2 and 22 are marked closed in place in STATUS's list, as gaps 1 and 3 were, each with what remains. This branch is committed locally in two commits, the code and tests, then these docs. Not pushed.
+
+## 2026-12-22 (the README's screenshots)
+
+- **"let's finish with whatever we have on the plan right now"** (Aravind, 2026-12-22 UTC, Mon Dec 21 in the evening, Boston time): the plan's first item, the README's screenshots, built on a branch off `main` (`eb8ac19`), so it holds only docs and images.
+- Defaults, for his review:
+  - The section sits after "Also built", so the opening's results come first.
+  - Three cards from the 12/07 demo run, the filmed one: the diagnosis, the approval request and the verification. The panel's default view, so the graders' verdicts stay held back, as the panel shows them.
+  - The images go in `docs/images/` as PNG at 2x (2,152 pixels wide, 976 KB in all), not in `evidence/`, which holds what the runs made.
+  - Docs only: `make test` prints the same count as at `eb8ac19`.
