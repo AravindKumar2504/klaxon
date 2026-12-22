@@ -1730,3 +1730,10 @@ Be ready to explain:
 - *Did the three mutants still leave folders?* Yes, one each. The runner removed each folder and printed its line. The 155 mutants after them started from the copy as made, and all were caught.
 - *Does the Dec 3 count of 1,834 still hold?* Every mutant of that run is in this one, and all were caught: 1,833 by the same name, and one changed for rubric version 5. The list has 63 more since, so today's count is 1,897 of 1,897.
 - *What does it still not show?* What a test writes outside the copy, such as in the home folder.
+
+## The README's screenshots (2026-12-22)
+
+Be ready to explain:
+- *Where do the pictures come from?* The panel's own page for the 12/07 demo run, served by `make panel` and captured by headless Chrome. They show saved files. Nothing ran again to make them.
+- *Why does the diagnosis say the graders' verdicts are held back?* The panel hides them until you label a run, so your label stays blind. You never labeled this run, so they stay hidden.
+- *Why does the money stay wrong after a passing verification?* Verification passes on health and on the cause being gone. The money is reported apart: the rollback stopped new damage but repaired none. Your repair fixed the books, and the next `make check` passed.

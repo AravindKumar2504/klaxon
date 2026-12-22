@@ -1491,3 +1491,12 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
 
 - **"Yes, push"** (Aravind, 2026-12-16 UTC, Wed Dec 16 in the morning, Boston time): `44e8a0f` was pushed on top of `bf4c9b8` at 15:37 UTC. It edits README line 141 in place: "939 ways" became "1,897 ways". CI run 49835147276 passed.
 - **"Yes, push it"** (Aravind, 2026-12-16 UTC, Wed Dec 16 at 10:49 a.m., Boston time; asked "Push c933298 to main on GitHub?"): `c933298`, the full mutation run's note, was pushed on top of `44e8a0f` at 15:49 UTC. `make test` (4354 passed, 2 skipped, 117 deselected, 10 xfailed) and `make lint` passed first. CI run 49837813554 passed.
+
+## 2026-12-22 (the README's screenshots)
+
+- **"let's finish with whatever we have on the plan right now"** (Aravind, 2026-12-22 UTC, Mon Dec 21 in the evening, Boston time): the plan's first item, the README's screenshots, built on a branch off `main` (`eb8ac19`), so it holds only docs and images.
+- Defaults, for his review:
+  - The section sits after "Also built", so the opening's results come first.
+  - Three cards from the 12/07 demo run, the filmed one: the diagnosis, the approval request and the verification. The panel's default view, so the graders' verdicts stay held back, as the panel shows them.
+  - The images go in `docs/images/` as PNG at 2x (2,152 pixels wide, 976 KB in all), not in `evidence/`, which holds what the runs made.
+  - Docs only: `make test` prints the same count as at `eb8ac19`.

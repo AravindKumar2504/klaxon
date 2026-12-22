@@ -18,6 +18,22 @@ All data is synthetic, and the payment provider is a simulator. Klaxon acts only
 
 Also built: LangGraph and multi-agent versions of the loop, the webhook receiver rewritten in Go, a local web panel, CI on GitHub, and a repair proof that plans a ledger fix for a person to apply. A rollback repairs no money: that stays a person's job. Every number has its command in [docs/STATUS.md](docs/STATUS.md).
 
+## One incident, start to finish
+
+A recorded run from 2026-12-07, as Klaxon's local web panel shows it (`make panel`). A fault made the ledger book some payments twice. The run's files are in [`evidence/demo/2026-12-07T230102Z_gated-run_duplicate-delivery`](evidence/demo/2026-12-07T230102Z_gated-run_duplicate-delivery).
+
+**1. The diagnosis.** In 5 steps and about 25 seconds, Klaxon named the deploy that caused it, and cited a tool call for each piece of evidence. It proposed a rollback and applied nothing.
+
+![The diagnosis card: the cause, the proposed rollback with its blast radius and undo, and the evidence, each piece cited by its tool call](docs/images/demo-run-diagnosis.png)
+
+**2. The approval.** Klaxon can only ask. About 4 minutes later, Aravind approved by typing the request's id at a terminal, and the rollback ran.
+
+![The approval request card: the change, the undo, the request's times and the gate's trail](docs/images/demo-run-approval-request.png)
+
+**3. Verification.** The system was healthy and the cause was gone, but the money was not right. Duplicates kept landing while the request waited, and the books were $2,952.91 ahead. A rollback repairs no money, so Klaxon proved a repair plan on a copy of the ledger. Aravind applied it, and the money check then passed all 5 invariants ([its output](evidence/demo/money-check-after-repair.txt)).
+
+![The verification card: the verdict, the money check at the alert, the request and the action, and the deploy log](docs/images/demo-run-verification.png)
+
 ## What exists today
 
 ### The patient: a payments system in Docker Compose (weeks 1 and 2)

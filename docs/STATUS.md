@@ -1335,3 +1335,12 @@ At his word ("Yes, start it", 2026-12-16 UTC, Wed Dec 16 at 2:42 a.m., Boston ti
 - **The Dec 3 run's mutants.** All are in this list: 1,833 by the same name, and one changed when rubric version 5 came in (`97c6cc4`): "new comparisons use rubric version 3" became "new comparisons use rubric version 4". The other 63 are new since. Compared by name, from the `caught` lines of this run's logs and of run 47018820861's.
 - **Time.** The slowest part, part 6, took 160.5 of its 240 minutes (`gh run view 49746260692 --json jobs`).
 - **His calls (2026-12-16 UTC): "Yes, apply them", "Yes, commit locally", then "Yes, push it".** This note was committed as `c933298` and pushed to `main` at 15:49 UTC, on top of `44e8a0f` (README line 141's count, now 1,897). CI run 49837813554 passed.
+
+## The README's screenshots (2026-12-22 UTC)
+
+At his word ("let's finish with whatever we have on the plan right now", 2026-12-22 UTC, Mon Dec 21 in the evening, Boston time), on a plan whose first item was two or three screenshots of the panel from the 12/07 demo run at the top of the README.
+
+- **What changed.** A new README section, "One incident, start to finish", after "Also built". It holds three screenshots in `docs/images/`: the diagnosis, the approval request and the verification of `evidence/demo/2026-12-07T230102Z_gated-run_duplicate-delivery`. Each card carries the panel's own "Recorded" label, and the section calls it a recorded run. No code or test changed.
+- **How they were made.** The panel's server (`python -m klaxon.panel --port 8091`, from a checkout of `eb8ac19`) and headless Chrome through its DevTools protocol: a page 1,100 pixels wide at 2x, each card clipped with 10 pixels around it. The capture script stays outside the repo. The page's HTML held no home path, user name or course name.
+- **The captions' numbers**, each from the demo run's section of this file: 5 steps in 24.556 s; request r-968a made at 23:03:02 and approved at 23:07:23; the books $2,952.91 ahead at the action; repair p-616a applied at 23:10:43; then `make check` passed all 5 invariants.
+- **Checks.** `make test`: 4354 passed, 2 skipped, 117 deselected, 10 xfailed, the same as at `eb8ac19`. The section's 5 links and images all open from the checkout.
