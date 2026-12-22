@@ -1,6 +1,10 @@
 # Observability, as in compose.yaml: grafana/otel-lgtm (an OpenTelemetry collector, Prometheus, Tempo, Loki and
 # Grafana in one container), its data on a volume, and our three Grafana files (docker/grafana), which
 # klaxon.patient.cluster gives the cluster as the ConfigMap grafana-files.
+# Known gap 20, as in compose.yaml: the collector takes telemetry only with a login, and keeps it only under the
+# login's own name; Prometheus, Tempo, Loki and Pyroscope listen inside the pod only (127.0.0.1); Grafana's admin
+# password is the Secret's; and a second container, otel-lgtm-reads (HAProxy), passes on only the reads Klaxon makes.
+# Its files (docker/otel-lgtm) are the ConfigMap otel-lgtm-files.
 apiVersion: v1
 kind: Service
 metadata:
@@ -13,11 +17,13 @@ spec:
     - { name: otlp-grpc, port: 4317, targetPort: 4317 }
     - { name: otlp-http, port: 4318, targetPort: 4318 } # where our services send traces, metrics and logs
     - { name: grafana, port: 3000, targetPort: 3000 }
-    - { name: prometheus, port: 9090, targetPort: 9090 }
-    - { name: tempo, port: 3200, targetPort: 3200 }
-    - { name: loki, port: 3100, targetPort: 3100 }
+    # Prometheus, Tempo and Loki through otel-lgtm-reads: reads only
+    - { name: prometheus, port: 9090, targetPort: 19090 }
+    - { name: tempo, port: 3200, targetPort: 13200 }
+    - { name: loki, port: 3100, targetPort: 13100 }
 ---
-# This Mac's 127.0.0.1:3000, 9090, 3200 and 3100, as in compose.yaml (deploy/kind/cluster.yaml maps them).
+# This Mac's 127.0.0.1:3000, 9090, 3200 and 3100, as in compose.yaml (deploy/kind/cluster.yaml maps them). The last
+# three reach otel-lgtm-reads.
 apiVersion: v1
 kind: Service
 metadata:
@@ -29,9 +35,9 @@ spec:
   selector: { app.kubernetes.io/name: otel-lgtm }
   ports:
     - { name: grafana, port: 3000, targetPort: 3000, nodePort: 30300 }
-    - { name: prometheus, port: 9090, targetPort: 9090, nodePort: 30090 }
-    - { name: tempo, port: 3200, targetPort: 3200, nodePort: 30320 }
-    - { name: loki, port: 3100, targetPort: 3100, nodePort: 30310 }
+    - { name: prometheus, port: 9090, targetPort: 19090, nodePort: 30090 }
+    - { name: tempo, port: 3200, targetPort: 13200, nodePort: 30320 }
+    - { name: loki, port: 3100, targetPort: 13100, nodePort: 30310 }
 ---
 apiVersion: apps/v1
 kind: StatefulSet
@@ -57,20 +63,49 @@ spec:
         - name: otel-lgtm
           image: grafana/otel-lgtm:0.34.0
           env:
-            # Sign in to Grafana (admin / admin). The image would let anyone on this Mac in as Admin.
+            # Sign in to Grafana (admin, with the Secret's password, not the image's: known gap 20, as in compose.yaml).
+            # The image would let anyone on this Mac in as Admin.
             - { name: GF_AUTH_ANONYMOUS_ENABLED, value: "false" }
-            - { name: PROMETHEUS_EXTRA_ARGS, value: "--enable-feature=created-timestamp-zero-ingestion" }
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: patient-dev-secrets, key: GRAFANA_ADMIN_PASSWORD } }
+            # Prometheus, Loki, Tempo and Pyroscope on 127.0.0.1 only (Tempo through its config, mounted below), as in
+            # compose.yaml
+            - name: PROMETHEUS_EXTRA_ARGS
+              value: "--enable-feature=created-timestamp-zero-ingestion --web.listen-address=127.0.0.1:9090"
+            - name: LOKI_EXTRA_ARGS
+              value: "-server.http-listen-address=127.0.0.1 -server.grpc-listen-address=127.0.0.1"
+            - name: PYROSCOPE_EXTRA_ARGS
+              value: >-
+                -server.http-listen-address=127.0.0.1 -server.grpc-listen-address=127.0.0.1 -memberlist.bind-addr=127.0.0.1
+                -segment-writer.lifecycler.addr=127.0.0.1
+            # The collector's logins and name check (docker/otel-lgtm/otelcol-logins.yaml), and each login's password
+            - { name: OTELCOL_EXTRA_ARGS, value: "--config=file:./otelcol-logins.yaml" }
+            - name: TELEMETRY_WEBHOOK_RECEIVER_PASSWORD
+              valueFrom: { secretKeyRef: { name: patient-dev-secrets, key: TELEMETRY_WEBHOOK_RECEIVER_PASSWORD } }
+            - name: TELEMETRY_PAYMENTS_API_PASSWORD
+              valueFrom: { secretKeyRef: { name: patient-dev-secrets, key: TELEMETRY_PAYMENTS_API_PASSWORD } }
+            - name: TELEMETRY_LEDGER_CONSUMER_PASSWORD
+              valueFrom: { secretKeyRef: { name: patient-dev-secrets, key: TELEMETRY_LEDGER_CONSUMER_PASSWORD } }
+            - name: TELEMETRY_PAYMENT_CONFIRMER_PASSWORD
+              valueFrom: { secretKeyRef: { name: patient-dev-secrets, key: TELEMETRY_PAYMENT_CONFIRMER_PASSWORD } }
+            - name: TELEMETRY_KLAXON_HARNESS_PASSWORD
+              valueFrom: { secretKeyRef: { name: patient-dev-secrets, key: TELEMETRY_KLAXON_HARNESS_PASSWORD } }
           ports:
             - { name: otlp-grpc, containerPort: 4317 }
             - { name: otlp-http, containerPort: 4318 }
             - { name: grafana, containerPort: 3000 }
-            - { name: prometheus, containerPort: 9090 }
-            - { name: tempo, containerPort: 3200 }
-            - { name: loki, containerPort: 3100 }
           securityContext:
             allowPrivilegeEscalation: false # compose.yaml's no-new-privileges
           volumeMounts:
             - { name: lgtmdata, mountPath: /data }
+            - name: otel-lgtm-files
+              mountPath: /otel-lgtm/otelcol-logins.yaml
+              subPath: otelcol-logins.yaml
+              readOnly: true
+            - name: otel-lgtm-files
+              mountPath: /otel-lgtm/tempo-config.yaml
+              subPath: tempo-config.yaml
+              readOnly: true
             - name: grafana-files
               mountPath: /otel-lgtm/grafana/conf/provisioning/datasources/grafana-datasources.yaml
               subPath: datasources.yaml
@@ -96,10 +131,52 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 3
+        # The read-only door (compose.yaml's otel-lgtm-reads, which shares otel-lgtm's network as this container
+        # shares the pod's). It meets Pod Security's restricted level on its own: the image's haproxy user, by
+        # number, a read-only root file system, no capability, no privilege escalation.
+        - name: otel-lgtm-reads
+          image: haproxy:3.4.10-alpine
+          ports:
+            - { name: prometheus, containerPort: 19090 }
+            - { name: tempo, containerPort: 13200 }
+            - { name: loki, containerPort: 13100 }
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 99
+            runAsGroup: 99
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - name: otel-lgtm-files
+              mountPath: /usr/local/etc/haproxy/haproxy.cfg
+              subPath: read-only-proxy.cfg
+              readOnly: true
+          startupProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - wget -q -O /dev/null http://127.0.0.1:13100/ready && wget -q -O /dev/null http://127.0.0.1:13200/ready && wget -q -O /dev/null http://127.0.0.1:19090/-/ready
+            periodSeconds: 2
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            exec:
+              command:
+                - sh
+                - -c
+                - wget -q -O /dev/null http://127.0.0.1:13100/ready && wget -q -O /dev/null http://127.0.0.1:13200/ready && wget -q -O /dev/null http://127.0.0.1:19090/-/ready
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
       volumes:
         - name: grafana-files
           configMap:
             name: grafana-files
+        - name: otel-lgtm-files
+          configMap:
+            name: otel-lgtm-files
   volumeClaimTemplates:
     - metadata:
         name: lgtmdata

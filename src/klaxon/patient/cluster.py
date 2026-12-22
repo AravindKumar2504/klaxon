@@ -106,6 +106,12 @@ CONFIG_FILES = {
         "docker/grafana/dashboards.yaml",
         "docker/grafana/klaxon-patient.json",
     ),
+    # Known gap 20: the collector's logins, Tempo's config on 127.0.0.1, and the read-only door's.
+    "otel-lgtm-files": (
+        "docker/otel-lgtm/otelcol-logins.yaml",
+        "docker/otel-lgtm/tempo-config.yaml",
+        "docker/otel-lgtm/read-only-proxy.cfg",
+    ),
 }
 
 SCENARIO = "kind-check-under-traffic"

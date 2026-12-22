@@ -9,7 +9,7 @@
 #
 # Ports on this Mac: payments API 8080, fake provider 8081, webhook receiver 8082,
 # PostgreSQL 5432, Redis 6379, Kafka 9094; observability (week 2): Grafana 3000
-# (admin / admin), Prometheus 9090, Tempo 3200, Loki 3100.
+# (admin / admin-grafana-dev-only), Prometheus 9090, Tempo 3200, Loki 3100 (the last three for reading only).
 
 name: klaxon
 
@@ -31,6 +31,8 @@ x-patient-service: &patient-service
 
 # Where our services send traces, metrics and logs (OpenTelemetry, over OTLP/HTTP). The fake
 # provider gets none of this: it stands for an outside company, whose internals we would not see.
+# Each service also sends its own login, TELEMETRY_USERNAME and TELEMETRY_PASSWORD (known gap 20): the collector takes
+# nothing without one, and keeps what a service sends only under that service's own name.
 x-telemetry: &telemetry
   OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-lgtm:4318
   OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
@@ -262,6 +264,9 @@ services:
       klaxon.behavior-settings: "WEBHOOK_SECRET_VERSION"
     environment:
       <<: *telemetry
+      # Its own telemetry login (known gap 20): the collector keeps what it sends only under its own name.
+      TELEMETRY_USERNAME: webhook-receiver
+      TELEMETRY_PASSWORD: webhook-receiver-otel-dev-only
       KAFKA_BOOTSTRAP: kafka:9095
       # Its own Kafka login: what it may do is in kafka-init's ACLs.
       KAFKA_SASL_USERNAME: webhook-receiver
@@ -288,6 +293,9 @@ services:
       klaxon.behavior-settings: "PROVIDER_BREAKER,CHARGE_AMOUNT_UNIT,REFUND_CONNECTION,LOG_LEVEL"
     environment:
       <<: *telemetry
+      # Its own telemetry login, as the receiver's
+      TELEMETRY_USERNAME: payments-api
+      TELEMETRY_PASSWORD: payments-api-otel-dev-only
       DATABASE_URL: postgresql://payments_api:payments-api-dev-only@postgres:5432/klaxon
       REDIS_URL: redis://redis:6379/0
       PROVIDER_URL: http://fake-provider:8000
@@ -318,6 +326,9 @@ services:
       klaxon.behavior-settings: "LEDGER_HANDLER,BAD_EVENTS"
     environment:
       <<: *telemetry
+      # Its own telemetry login, as the receiver's
+      TELEMETRY_USERNAME: ledger-consumer
+      TELEMETRY_PASSWORD: ledger-consumer-otel-dev-only
       DATABASE_URL: postgresql://ledger_writer:ledger-writer-dev-only@postgres:5432/klaxon
       KAFKA_BOOTSTRAP: kafka:9095
       # Its own Kafka login, as the receiver's
@@ -357,6 +368,9 @@ services:
       klaxon.behavior-settings: "CONFIRMER_HANDLER,BAD_EVENTS"
     environment:
       <<: *telemetry
+      # Its own telemetry login, as the receiver's
+      TELEMETRY_USERNAME: payment-confirmer
+      TELEMETRY_PASSWORD: payment-confirmer-otel-dev-only
       DATABASE_URL: postgresql://payment_confirmer:payment-confirmer-dev-only@postgres:5432/klaxon
       KAFKA_BOOTSTRAP: kafka:9095
       # Its own Kafka login, as the receiver's
@@ -392,24 +406,72 @@ services:
     # capabilities a container gets by default, but may never gain more (deploy/kind/10-otel-lgtm.yaml, the same).
     security_opt: ["no-new-privileges:true"]
     environment:
-      # Sign in to Grafana (the defaults above). The image would let anyone on this Mac in as Admin.
+      # Sign in to Grafana (the login above). The image would let anyone on this Mac in as Admin.
       GF_AUTH_ANONYMOUS_ENABLED: "false"
+      # Not the image's password, "admin" (known gap 20): with it, any container could sign in and write to Loki
+      # through a data source of its own. Grafana takes it when its data is first made. Data made before keeps its
+      # old password until Grafana's own reset sets this one (docs/STUDY-NOTES.md, known gap 20).
+      GF_SECURITY_ADMIN_PASSWORD: admin-grafana-dev-only
       # Prometheus writes a 0 where each counter starts (OpenTelemetry sends that start time), so rate()
       # also shows a burst counted before the counter's first export: a demo's first seconds, a first error.
-      PROMETHEUS_EXTRA_ARGS: --enable-feature=created-timestamp-zero-ingestion
+      # Prometheus, Loki, Tempo and Pyroscope listen inside this container only, on 127.0.0.1 (known gap 20): only the
+      # collector, Grafana and the read-only door (otel-lgtm-reads, below) reach them, so no other container writes to
+      # them. Tempo has no flag for it, so it gets a copy of the image's config (the volume below). Pyroscope's parts
+      # also find each other at 127.0.0.1: its gossip, and the address its segment writer gives its ring.
+      PROMETHEUS_EXTRA_ARGS: --enable-feature=created-timestamp-zero-ingestion --web.listen-address=127.0.0.1:9090
+      LOKI_EXTRA_ARGS: -server.http-listen-address=127.0.0.1 -server.grpc-listen-address=127.0.0.1
+      PYROSCOPE_EXTRA_ARGS: >-
+        -server.http-listen-address=127.0.0.1 -server.grpc-listen-address=127.0.0.1 -memberlist.bind-addr=127.0.0.1
+        -segment-writer.lifecycler.addr=127.0.0.1
+      # The collector takes telemetry only with a login, and keeps it only under the login's own name (known gap 20):
+      # docker/otel-lgtm/otelcol-logins.yaml, laid over the image's own settings.
+      OTELCOL_EXTRA_ARGS: --config=file:./otelcol-logins.yaml
+      # Each login's password, as otelcol-logins.yaml reads it. klaxon-harness is the harness's (the injection runs).
+      TELEMETRY_WEBHOOK_RECEIVER_PASSWORD: webhook-receiver-otel-dev-only
+      TELEMETRY_PAYMENTS_API_PASSWORD: payments-api-otel-dev-only
+      TELEMETRY_LEDGER_CONSUMER_PASSWORD: ledger-consumer-otel-dev-only
+      TELEMETRY_PAYMENT_CONFIRMER_PASSWORD: payment-confirmer-otel-dev-only
+      TELEMETRY_KLAXON_HARNESS_PASSWORD: klaxon-harness-otel-dev-only
     volumes:
       - lgtmdata:/data # kept by make down, wiped by make reset, like the other data
+      - ./docker/otel-lgtm/otelcol-logins.yaml:/otel-lgtm/otelcol-logins.yaml:ro
+      - ./docker/otel-lgtm/tempo-config.yaml:/otel-lgtm/tempo-config.yaml:ro
       - ./docker/grafana/datasources.yaml:/otel-lgtm/grafana/conf/provisioning/datasources/grafana-datasources.yaml:ro
       - ./docker/grafana/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/klaxon.yaml:ro
       - ./docker/grafana/klaxon-patient.json:/otel-lgtm/grafana/conf/provisioning/dashboards/klaxon/klaxon-patient.json:ro
     ports:
       - "127.0.0.1:3000:3000" # Grafana
-      - "127.0.0.1:9090:9090" # Prometheus API
-      - "127.0.0.1:3200:3200" # Tempo API
-      - "127.0.0.1:3100:3100" # Loki API
+      # Prometheus, Tempo and Loki, for reading only: each port is otel-lgtm-reads's (it shares this container's
+      # network), which passes on only the reads Klaxon makes.
+      - "127.0.0.1:9090:19090" # Prometheus API
+      - "127.0.0.1:3200:13200" # Tempo API
+      - "127.0.0.1:3100:13100" # Loki API
     healthcheck:
       # The image's own check (every backend answers), started sooner than its 30 s default.
       test: ["CMD", "/otel-lgtm/docker/healthcheck.sh"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+      start_interval: 2s
+
+  # The read-only door to otel-lgtm's Prometheus, Tempo and Loki (known gap 20): the official HAProxy image, in
+  # otel-lgtm's own network, so it reaches them on 127.0.0.1, where they listen. It serves the ports otel-lgtm maps to
+  # this Mac's 9090, 3200 and 3100, and passes on only the reads Klaxon makes (docker/otel-lgtm/read-only-proxy.cfg).
+  # Anything else gets 403. On kind it is a second container in otel-lgtm's pod.
+  otel-lgtm-reads:
+    image: haproxy:3.4.10-alpine
+    network_mode: service:otel-lgtm
+    # The image's own haproxy user (99:99), by number. It writes no file, and has no capability.
+    user: "99:99"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./docker/otel-lgtm/read-only-proxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro
+    healthcheck:
+      # Each backend's readiness, through the door: healthy once all three answer through it.
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:13100/ready && wget -q -O /dev/null http://127.0.0.1:13200/ready && wget -q -O /dev/null http://127.0.0.1:19090/-/ready"]
       interval: 10s
       timeout: 5s
       retries: 3

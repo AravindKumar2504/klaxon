@@ -1,0 +1,76 @@
+# Klaxon's additions to grafana/otel-lgtm's own collector config (known gap 20). The collector reads it after the
+# image's otelcol-config.yaml (OTELCOL_EXTRA_ARGS in compose.yaml and deploy/kind/10-otel-lgtm.yaml): its maps merge
+# into the image's, and its lists replace the image's.
+#
+# Every sender logs in (HTTP basic auth). Each service's login is its own service name, and the collector keeps a
+# service's spans, log lines and metrics only when they carry that name. So a line under the ledger consumer's name
+# can only come from the ledger consumer's login. The harness's login (klaxon-harness) may write under any name: the
+# injection pass plants lines as the services on purpose. The passwords come from otel-lgtm's environment
+# (compose.yaml; on kind, the Secret patient-dev-secrets).
+
+extensions:
+  basicauth/telemetry:
+    htpasswd:
+      inline: |
+        webhook-receiver:${env:TELEMETRY_WEBHOOK_RECEIVER_PASSWORD}
+        payments-api:${env:TELEMETRY_PAYMENTS_API_PASSWORD}
+        ledger-consumer:${env:TELEMETRY_LEDGER_CONSUMER_PASSWORD}
+        payment-confirmer:${env:TELEMETRY_PAYMENT_CONFIRMER_PASSWORD}
+        klaxon-harness:${env:TELEMETRY_KLAXON_HARNESS_PASSWORD}
+
+# Both of the image's OTLP receivers (gRPC on 4317, HTTP on 4318) take a login. Without one, or with a wrong one, a
+# request gets 401 (gRPC: Unauthenticated), and nothing it carries goes on.
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        auth:
+          authenticator: basicauth/telemetry
+      http:
+        auth:
+          authenticator: basicauth/telemetry
+
+processors:
+  # The login, as a resource attribute. Whatever a sender put under that name is deleted first.
+  resource/login:
+    attributes:
+      - key: klaxon.login
+        action: delete
+      - key: klaxon.login
+        from_context: auth.username
+        action: insert
+  # Drops what a service's login sends under another service's name, or under none. The sender still gets its 200:
+  # the collector has no way to refuse part of a request. If a condition cannot be evaluated, the whole request fails.
+  filter/own-name:
+    error_mode: propagate
+    traces:
+      span:
+        - resource.attributes["klaxon.login"] != "klaxon-harness" and resource.attributes["service.name"] != resource.attributes["klaxon.login"]
+    logs:
+      log_record:
+        - resource.attributes["klaxon.login"] != "klaxon-harness" and resource.attributes["service.name"] != resource.attributes["klaxon.login"]
+    metrics:
+      metric:
+        - resource.attributes["klaxon.login"] != "klaxon-harness" and resource.attributes["service.name"] != resource.attributes["klaxon.login"]
+  # The login is not stored: Klaxon's log tool shows every label it does not know as one of a line's fields.
+  resource/forget-login:
+    attributes:
+      - key: klaxon.login
+        action: delete
+
+service:
+  extensions: [health_check, basicauth/telemetry]
+  pipelines:
+    traces:
+      processors: [resource/login, filter/own-name, resource/forget-login, batch]
+    metrics:
+      receivers: [otlp]
+      processors: [resource/login, filter/own-name, resource/forget-login, batch]
+    # The collector's own metrics, which it scrapes from itself: they come with no login and are no service's, so they
+    # go through a pipeline of their own, without the check, as before.
+    metrics/collector:
+      receivers: [prometheus/collector]
+      processors: [batch]
+      exporters: [otlp_http/metrics]
+    logs:
+      processors: [resource/login, filter/own-name, resource/forget-login, batch]

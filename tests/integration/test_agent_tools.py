@@ -27,6 +27,7 @@ LONG_RUNNING = {
     "kafka",
     "ledger-consumer",
     "otel-lgtm",
+    "otel-lgtm-reads",  # known gap 20: the read-only door to Prometheus, Tempo and Loki
     "payment-confirmer",
     "payments-api",
     "postgres",

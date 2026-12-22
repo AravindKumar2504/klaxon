@@ -3,12 +3,15 @@ package main
 // OpenTelemetry, as src/klaxon/patient/services/telemetry.py sets it up: traces, metrics and logs sent over OTLP/HTTP
 // to grafana/otel-lgtm, with the same resource (service.name, service.namespace, deployment.environment.name), every
 // span attribute cut at 300 characters, and no trace context taken from outside. The exporters read the standard
-// OTEL_* variables (the endpoint, the metric export interval). Without OTEL_EXPORTER_OTLP_ENDPOINT, or with
-// OTEL_SDK_DISABLED=true, nothing is sent: the log lines still go to stdout.
+// OTEL_* variables (the endpoint, the metric export interval), and send the receiver's own login (telemetryLogin;
+// known gap 20). Without OTEL_EXPORTER_OTLP_ENDPOINT, or with OTEL_SDK_DISABLED=true, nothing is sent: the log lines
+// still go to stdout.
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
+	"fmt"
 	"os"
 	"strings"
 
@@ -42,30 +45,52 @@ type providers struct {
 	shutdown func(context.Context) error
 }
 
-// setupTelemetry makes the providers that send this service's telemetry to OTEL_EXPORTER_OTLP_ENDPOINT, or no-op
-// ones when it is not set.
+// setupTelemetry makes the providers that send this service's telemetry to OTEL_EXPORTER_OTLP_ENDPOINT, with its own
+// login, or no-op ones when it is not set.
 func setupTelemetry(ctx context.Context, service string) (*providers, error) {
 	if os.Getenv("OTEL_EXPORTER_OTLP_ENDPOINT") == "" || strings.ToLower(os.Getenv("OTEL_SDK_DISABLED")) == "true" {
 		return &providers{tracenoop.NewTracerProvider(), metricnoop.NewMeterProvider(), lognoop.NewLoggerProvider(),
 			func(context.Context) error { return nil }}, nil
 	}
+	login, err := telemetryLogin(os.LookupEnv, service)
+	if err != nil {
+		return nil, err
+	}
 	res, err := serviceResource(ctx, service)
 	if err != nil {
 		return nil, err
 	}
-	spans, err := otlptracehttp.New(ctx)
+	spans, err := otlptracehttp.New(ctx, otlptracehttp.WithHeaders(login))
 	if err != nil {
 		return nil, err
 	}
-	points, err := otlpmetrichttp.New(ctx)
+	points, err := otlpmetrichttp.New(ctx, otlpmetrichttp.WithHeaders(login))
 	if err != nil {
 		return nil, err
 	}
-	records, err := otlploghttp.New(ctx)
+	records, err := otlploghttp.New(ctx, otlploghttp.WithHeaders(login))
 	if err != nil {
 		return nil, err
 	}
 	return newProviders(res, spans, sdkmetric.NewPeriodicReader(points), records, true), nil
+}
+
+// telemetryLogin is the receiver's own telemetry login, as telemetry.login_header reads one: HTTP basic auth, from
+// TELEMETRY_USERNAME and TELEMETRY_PASSWORD, as the header every OTLP request carries (known gap 20). The collector
+// takes nothing without a login, and keeps what a login sends only under the login's own name. So without both
+// settings, or with a username that is not this service's own name, the service does not start.
+func telemetryLogin(lookup func(string) (string, bool), service string) (map[string]string, error) {
+	given, _ := lookup("TELEMETRY_USERNAME")
+	secret, _ := lookup("TELEMETRY_PASSWORD")
+	if given == "" || secret == "" {
+		return nil, errors.New("TELEMETRY_USERNAME and TELEMETRY_PASSWORD are both needed: the collector takes telemetry only with a login")
+	}
+	if given != service {
+		return nil, fmt.Errorf("TELEMETRY_USERNAME is %q, not %q: the collector keeps telemetry only under its login's own name",
+			given, service)
+	}
+	token := base64.StdEncoding.EncodeToString([]byte(given + ":" + secret))
+	return map[string]string{"Authorization": "Basic " + token}, nil
 }
 
 // newProviders makes the three providers for one service, sending to these exporters (telemetry.py's build). With

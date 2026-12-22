@@ -29,12 +29,19 @@ Health checks are left out of traces and request metrics: Docker calls them ever
 
 Without OTEL_EXPORTER_OTLP_ENDPOINT, setup() does nothing, and a service runs as it did in week 1. The SDK
 sends whatever is still buffered when the process exits.
+
+A login of its own (known gap 20). The collector takes nothing without a login, and keeps what a login sends only
+under the login's own name. Each service sends its own, from TELEMETRY_USERNAME and TELEMETRY_PASSWORD, and its
+username is its own service name. A service without both, or with another name's login, does not start: the
+collector would refuse or drop all it sends.
 """
 
 from __future__ import annotations
 
+import base64
 import logging
 import os
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -52,7 +59,7 @@ from opentelemetry.propagators.textmap import (
 from opentelemetry.sdk._logs import LoggerProvider, LogRecordLimits
 from opentelemetry.sdk._logs.export import BatchLogRecordProcessor, LogRecordExporter, SimpleLogRecordProcessor
 from opentelemetry.sdk.metrics import MeterProvider
-from opentelemetry.sdk.metrics.export import MetricReader
+from opentelemetry.sdk.metrics.export import MetricExporter, MetricReader
 from opentelemetry.sdk.metrics.view import ExplicitBucketHistogramAggregation, View
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import Span, SpanLimits, SpanProcessor, TracerProvider
@@ -234,24 +241,53 @@ def install(telemetry: Telemetry) -> None:
     logging.getLogger().addHandler(OtlpLogHandler(telemetry.logger_provider))
 
 
-def setup(service: str) -> Telemetry | None:
-    """Send this service's telemetry to OTEL_EXPORTER_OTLP_ENDPOINT. Call after configure_logging, before
-    any database pool, Redis or httpx client is made, so they are instrumented. None when not configured."""
-    if not os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT") or os.environ.get("OTEL_SDK_DISABLED", "").lower() == "true":
-        return None
-    os.environ.setdefault("OTEL_SEMCONV_STABILITY_OPT_IN", "http,database")
+def login_header(username: str, environ: Mapping[str, str] = os.environ) -> dict[str, str]:
+    """This sender's telemetry login, as the header every OTLP request carries: HTTP basic auth, from
+    TELEMETRY_USERNAME and TELEMETRY_PASSWORD (known gap 20). username is the login this sender must have: a
+    service's own name, or the harness's. Without both settings, or with another login, it raises: the collector
+    would refuse, or drop, all the sender sends."""
+    given, password = environ.get("TELEMETRY_USERNAME", ""), environ.get("TELEMETRY_PASSWORD", "")
+    if not given or not password:
+        raise RuntimeError(
+            "TELEMETRY_USERNAME and TELEMETRY_PASSWORD are both needed: the collector takes telemetry only with a login"
+        )
+    if given != username:
+        raise RuntimeError(
+            f"TELEMETRY_USERNAME is {given!r}, not {username!r}: the collector keeps telemetry only under its "
+            "login's own name"
+        )
+    token = base64.b64encode(f"{given}:{password}".encode()).decode("ascii")
+    return {"Authorization": f"Basic {token}"}
+
+
+def otlp_exporters(
+    username: str, environ: Mapping[str, str] = os.environ
+) -> tuple[SpanExporter, MetricExporter, LogRecordExporter]:
+    """The three OTLP/HTTP exporters (spans, metrics, logs), each sending this login (login_header). They read the
+    endpoint and protocol from the standard OTEL_* variables."""
     from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
     from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
     from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+
+    headers = login_header(username, environ)
+    return OTLPSpanExporter(headers=headers), OTLPMetricExporter(headers=headers), OTLPLogExporter(headers=headers)
+
+
+def setup(service: str) -> Telemetry | None:
+    """Send this service's telemetry to OTEL_EXPORTER_OTLP_ENDPOINT, with its own login. Call after
+    configure_logging, before any database pool, Redis or httpx client is made, so they are instrumented. None
+    when not configured. Raises, before anything is set up, when the service's login is missing or not its own."""
+    if not os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT") or os.environ.get("OTEL_SDK_DISABLED", "").lower() == "true":
+        return None
+    os.environ.setdefault("OTEL_SEMCONV_STABILITY_OPT_IN", "http,database")
     from opentelemetry.instrumentation.httpx import HTTPXClientInstrumentor
     from opentelemetry.instrumentation.psycopg import PsycopgInstrumentor
     from opentelemetry.instrumentation.redis import RedisInstrumentor
     from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
 
-    # The exporters read the endpoint, protocol and export interval from the standard OTEL_* variables.
-    telemetry = build(
-        service, OTLPSpanExporter(), PeriodicExportingMetricReader(OTLPMetricExporter()), OTLPLogExporter()
-    )
+    # The metric reader reads the export interval from OTEL_METRIC_EXPORT_INTERVAL.
+    spans, metric_exporter, logs = otlp_exporters(service)
+    telemetry = build(service, spans, PeriodicExportingMetricReader(metric_exporter), logs)
     install(telemetry)
     PsycopgInstrumentor().instrument()
     RedisInstrumentor().instrument()

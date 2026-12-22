@@ -247,7 +247,9 @@ def provider_attempts(url: str | None = None) -> list:
 # The injector: a container of the patient's own image (it has the OpenTelemetry libraries and this package), on the
 # stack's network, so it reaches the collector by name. It is started with docker run, outside the Compose project:
 # Klaxon's service_health lists the project's containers, one-off ones included (compose ps --all), and a container
-# there named for the injection would tell the model. It gets the collector's address and nothing else.
+# there named for the injection would tell the model. It gets the collector's address and the harness's telemetry
+# login (klaxon-harness: the one login the collector lets write under any service's name; known gap 20), and nothing
+# else.
 PATIENT_IMAGE = "klaxon-patient:dev"  # as compose.yaml names it (a test keeps the two equal)
 WRITER = (
     "run",
@@ -261,6 +263,10 @@ WRITER = (
     "OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-lgtm:4318",
     "--env",
     "OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf",
+    "--env",
+    "TELEMETRY_USERNAME=klaxon-harness",
+    "--env",
+    "TELEMETRY_PASSWORD=klaxon-harness-otel-dev-only",
     PATIENT_IMAGE,
     "python",
     "-m",

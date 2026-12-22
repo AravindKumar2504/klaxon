@@ -11,8 +11,9 @@
 //
 // Settings: KAFKA_BOOTSTRAP (kafka:9095, the services' listener), KAFKA_SASL_USERNAME and KAFKA_SASL_PASSWORD (its own
 // Kafka login; both needed), KAFKA_TOPIC (provider-events), WEBHOOK_SECRET_VERSION (v1; v1,v2 during a rotation),
-// WEBHOOK_SECRET_V1, WEBHOOK_SECRET_V2, SIGNATURE_TOLERANCE_SECONDS (300), PORT (8000), LOG_LEVEL (INFO), and
-// OpenTelemetry's own OTEL_* variables.
+// WEBHOOK_SECRET_V1, WEBHOOK_SECRET_V2, SIGNATURE_TOLERANCE_SECONDS (300), PORT (8000), LOG_LEVEL (INFO),
+// OpenTelemetry's own OTEL_* variables, and TELEMETRY_USERNAME and TELEMETRY_PASSWORD (its own telemetry login, whose
+// username is its own name; both needed when OTEL_EXPORTER_OTLP_ENDPOINT is set).
 //
 // Run: /receiver           serve, until SIGTERM or Ctrl-C
 //

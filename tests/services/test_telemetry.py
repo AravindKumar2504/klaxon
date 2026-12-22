@@ -174,6 +174,7 @@ def test_setup_with_an_endpoint_makes_the_providers_and_instruments_the_librarie
         "print('ok')\n"
     )
     env = {**os.environ, "OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:9", "OTEL_METRIC_EXPORT_INTERVAL": "600000"}
+    env |= {"TELEMETRY_USERNAME": "payments-api", "TELEMETRY_PASSWORD": "payments-api-otel-dev-only"}  # known gap 20
     done = subprocess.run([sys.executable, "-c", script], env=env, capture_output=True, text=True, timeout=60)
     assert done.returncode == 0 and done.stdout.strip() == "ok", done.stderr[-2000:]
 
@@ -182,3 +183,77 @@ def test_the_sdks_own_log_lines_are_not_sent_through_the_pipeline_they_report_on
     logging.getLogger("opentelemetry.exporter.otlp").warning("Failed to export batch")  # would loop if forwarded
     logging.getLogger("klaxon.test").warning("ours")
     assert [r.body for r in telemetry.log_records()] == ["ours"]
+
+
+# Known gap 20: the collector takes telemetry only with a login, and keeps it only under the login's own name.
+
+LEDGER_LOGIN = {"TELEMETRY_USERNAME": "ledger-consumer", "TELEMETRY_PASSWORD": "ledger-consumer-otel-dev-only"}
+
+
+def test_the_telemetry_login_needs_both_settings_and_is_the_senders_own():
+    import base64
+
+    import pytest
+
+    for environ in ({}, {"TELEMETRY_USERNAME": "ledger-consumer"}, {"TELEMETRY_PASSWORD": "x"}):
+        with pytest.raises(RuntimeError, match="both needed"):
+            telemetry.login_header("ledger-consumer", environ)
+    with pytest.raises(RuntimeError, match="not 'payments-api'"):
+        telemetry.login_header("payments-api", LEDGER_LOGIN)  # another service's login: all it sent would be dropped
+    token = base64.b64encode(b"ledger-consumer:ledger-consumer-otel-dev-only").decode()
+    assert telemetry.login_header("ledger-consumer", LEDGER_LOGIN) == {"Authorization": f"Basic {token}"}
+
+
+def test_setup_refuses_another_services_login_before_it_sets_anything_up(monkeypatch):
+    import pytest
+
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:9")
+    monkeypatch.setenv("OTEL_SEMCONV_STABILITY_OPT_IN", "http,database")
+    for name, value in LEDGER_LOGIN.items():
+        monkeypatch.setenv(name, value)
+    before = trace.get_tracer_provider()
+    with pytest.raises(RuntimeError, match="not 'payments-api'"):
+        telemetry.setup("payments-api")
+    assert trace.get_tracer_provider() is before
+
+
+def test_every_export_carries_the_senders_own_login(monkeypatch):
+    """The three exporters a service sends with, against a stand-in collector that notes each request's login."""
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+    from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+
+    seen = {}
+
+    class Collector(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            seen[self.path] = self.headers.get("Authorization")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-protobuf")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Collector)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", f"http://127.0.0.1:{server.server_port}")
+        spans, points, logs = telemetry.otlp_exporters("ledger-consumer", LEDGER_LOGIN)
+        sent = telemetry.build(
+            "ledger-consumer", spans, PeriodicExportingMetricReader(points, 3_600_000), logs, batch=False
+        )
+        sent.tracer_provider.get_tracer("tests").start_span("any").end()
+        sent.logger_provider.get_logger("tests").emit(body="a line")
+        sent.meter_provider.get_meter("tests").create_counter("klaxon.tests").add(1)
+        sent.meter_provider.shutdown()  # sends the counter
+        sent.tracer_provider.shutdown()
+        sent.logger_provider.shutdown()
+    finally:
+        server.shutdown()
+        server.server_close()
+    login = telemetry.login_header("ledger-consumer", LEDGER_LOGIN)["Authorization"]
+    assert seen == {"/v1/traces": login, "/v1/logs": login, "/v1/metrics": login}
