@@ -1857,3 +1857,11 @@ Be ready to explain:
 - *Why does the README say 12 of 13 now?* On 2026-12-13 a script typed the second filmed run's approval, at your word. Its record says "typed at a terminal", like yours. That is the gate's limit, shown by your own evidence, so "approved every action" was no longer true.
 - *How was it checked?* The offline tests (4602 passed), the demo's replay ("Reproduced"), lint, every README link, and the steps from a clone of each tag: `final-freeze` printed 4354 passed, `v1.0.0` 4602.
 - *What is still yours?* One yes to publish: the push, the tag, the GitHub release, and the film made public.
+
+## The release `v1.0.0`, published (2026-12-22)
+
+Be ready to explain:
+- *How does someone check the film?* Download it from the release, run `shasum -a 256` on it, and compare the hash with the README's. The release page shows GitHub's own digest, the same hash.
+- *Why make the release before pushing `main`?* The README on `main` links to the release's film. Making the release first meant the link never pointed at nothing.
+- *What shows another person can follow the steps?* A clone from GitHub on this Mac, with a new venv and pip's cache off, printed the README's numbers. CI ran the same install and tests on a clean Linux machine, for the tag and for `main`.
+- *How do you make the next release?* Set the version in `pyproject.toml` and `src/klaxon/__init__.py`, and in the two tests that expect it. Run `make test`, and put what it prints in the README's table. Commit, tag `v1.x.y` on that commit, and push the tag. Then `gh release create v1.x.y` with notes, and push `main`.

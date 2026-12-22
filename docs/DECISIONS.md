@@ -1649,3 +1649,11 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
   - **The film is explained, not changed.** Its card "It cannot act on its own" means the gate, and its card "What this does not show" gives the gate's limit. The film stays the file he approved, so its hash holds.
   - **The package's opening docstring** (week 3: "in progress", "It acts on nothing yet") now says what Klaxon does.
   - **STATUS line 3 points to this work,** edited in place.
+
+## 2026-12-22 (the release `v1.0.0`, published)
+
+- **"Publish v1.0.0"** (Aravind, 2026-12-22, at about 5:55 p.m. Boston time): the tag, the GitHub release with the film made public, the push of `main`, the steps followed from a GitHub clone, and this record, pushed (STATUS, at the end).
+- Defaults, for his review:
+  - **The order: the tag, the release, then `main`.** So the README's film link worked from the moment `main` showed it.
+  - **The release's title, "Klaxon v1.0.0", and its notes,** written from the README: the steps, what they print, the film and its hash, what is new since `final-freeze`, and the limits.
+  - **The check from GitHub turned pip's cache off,** so every package came from PyPI, as it would for another person.
