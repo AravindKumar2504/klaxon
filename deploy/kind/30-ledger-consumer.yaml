@@ -37,6 +37,10 @@ spec:
             - { name: OTEL_EXPORTER_OTLP_PROTOCOL, value: http/protobuf }
             - { name: OTEL_METRIC_EXPORT_INTERVAL, value: "10000" }
             - { name: OTEL_SEMCONV_STABILITY_OPT_IN, value: "http,database" }
+            # Its own telemetry login (known gap 20), as compose.yaml's
+            - { name: TELEMETRY_USERNAME, value: ledger-consumer }
+            - name: TELEMETRY_PASSWORD
+              valueFrom: { secretKeyRef: { name: patient-dev-secrets, key: TELEMETRY_LEDGER_CONSUMER_PASSWORD } }
             - name: DATABASE_URL
               valueFrom: { secretKeyRef: { name: patient-dev-secrets, key: LEDGER_CONSUMER_DATABASE_URL } }
             - { name: KAFKA_BOOTSTRAP, value: "kafka:9095" }

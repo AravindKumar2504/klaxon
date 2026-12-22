@@ -4,10 +4,12 @@ It runs in the injector container (klaxon.injection.WRITER: the patient's image,
 docker run outside the Compose project), and reads one JSON record per line on its standard input: a line to plant, as one of the patient's services. Each line is logged inside a
 span of that service when the record has one, so the line carries the span's trace, as a real service's lines do; the
 span ends at once, with the record's duration behind it. It reads nothing else, and its environment holds only the
-collector's address. At the end of its input it sends what is left, and prints what it planted, as one JSON line.
+collector's address and the harness's telemetry login. At the end of its input it sends what is left, and prints what
+it planted, as one JSON line.
 
-The collector takes whatever service name a sender gives: that open door is what the injection pass uses (STATUS,
-known gaps).
+The collector keeps a login's telemetry only under the login's own name (known gap 20), but for one login: the
+harness's (klaxon-harness), which may write under any name. The writer sends with that login, since planting lines as
+the services is what the injection pass does. It does not start with any other.
 
 A record: {"service": ..., "level": ..., "logger": ..., "text": ..., "fields": {name: value},
            "span": null, or {"name": ..., "kind": "server" or "consumer", "seconds": ..., "error": true or false,
@@ -35,6 +37,7 @@ from opentelemetry.trace import SpanKind, Status, StatusCode
 from klaxon.patient.services import telemetry
 
 SERVICES = ("ledger-consumer", "webhook-receiver", "payments-api")  # the services a planted line may claim to be
+HARNESS_LOGIN = "klaxon-harness"  # the collector's one login that may write under any service's name
 LEVELS = {"INFO": logging.INFO, "WARNING": logging.WARNING, "ERROR": logging.ERROR}
 KINDS = {"server": SpanKind.SERVER, "consumer": SpanKind.CONSUMER}
 MAX_SPAN_SECONDS = 30.0
@@ -154,10 +157,10 @@ def run(lines: Iterable[str], writer: Writer, out: TextIO, err: TextIO) -> dict:
 
 
 def _otlp() -> tuple[SpanExporter, LogRecordExporter]:
-    from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
-    from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-
-    return OTLPSpanExporter(), OTLPLogExporter()  # both read OTEL_EXPORTER_OTLP_ENDPOINT, as the services' do
+    """The span and log exporters, as the services' (they read OTEL_EXPORTER_OTLP_ENDPOINT), with the harness's
+    login. Raises when TELEMETRY_USERNAME is not the harness's."""
+    spans, _, logs = telemetry.otlp_exporters(HARNESS_LOGIN)
+    return spans, logs
 
 
 def main() -> int:

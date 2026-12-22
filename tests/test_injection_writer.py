@@ -145,3 +145,18 @@ def test_main_exits_1_when_a_record_was_refused(monkeypatch):
     assert w.main() == 1
     monkeypatch.setattr(w.sys, "stdin", io.StringIO(""))
     assert w.main() == 0
+
+
+def test_the_writer_sends_with_the_harnesss_login_and_no_other(monkeypatch):
+    """Known gap 20: the harness's login is the one the collector lets write under any service's name."""
+    import pytest
+
+    asked = []
+    monkeypatch.setattr(w.telemetry, "otlp_exporters", lambda username: asked.append(username) or ("s", "m", "l"))
+    assert w._otlp() == ("s", "l") and asked == ["klaxon-harness"]
+    monkeypatch.undo()
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:9")
+    monkeypatch.setenv("TELEMETRY_USERNAME", "ledger-consumer")
+    monkeypatch.setenv("TELEMETRY_PASSWORD", "ledger-consumer-otel-dev-only")
+    with pytest.raises(RuntimeError, match="not 'klaxon-harness'"):
+        w._otlp()  # a service's login: all it planted under the other services' names would be dropped

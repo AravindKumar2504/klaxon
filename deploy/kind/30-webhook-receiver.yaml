@@ -59,6 +59,10 @@ spec:
             - { name: OTEL_EXPORTER_OTLP_PROTOCOL, value: http/protobuf }
             - { name: OTEL_METRIC_EXPORT_INTERVAL, value: "10000" }
             - { name: OTEL_SEMCONV_STABILITY_OPT_IN, value: "http,database" }
+            # Its own telemetry login (known gap 20), as compose.yaml's
+            - { name: TELEMETRY_USERNAME, value: webhook-receiver }
+            - name: TELEMETRY_PASSWORD
+              valueFrom: { secretKeyRef: { name: patient-dev-secrets, key: TELEMETRY_WEBHOOK_RECEIVER_PASSWORD } }
             - { name: KAFKA_BOOTSTRAP, value: "kafka:9095" }
             # Its own Kafka login, as in compose.yaml: what it may do is in kafka-init's ACLs
             - { name: KAFKA_SASL_USERNAME, value: webhook-receiver }

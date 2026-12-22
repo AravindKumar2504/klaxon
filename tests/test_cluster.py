@@ -32,6 +32,13 @@ WORKLOADS = {o["metadata"]["name"]: o for o in OBJECTS if o["kind"] in ("Deploym
 SERVICE_OBJECTS = {o["metadata"]["name"]: o for o in OBJECTS if o["kind"] == "Service"}
 PATIENT, RECEIVER = "klaxon-patient:dev", "klaxon-receiver:dev"  # the receiver's, in Go, since week 8
 OURS = (PATIENT, RECEIVER)
+# A compose.yaml service that shares another service's network (network_mode: service:<other>) is, on kind, a second
+# container of the same name in that service's pod (known gap 20: otel-lgtm-reads, in otel-lgtm's pod).
+SIDECARS = {
+    name: str(service["network_mode"]).removeprefix("service:")
+    for name, service in SERVICES.items()
+    if str(service.get("network_mode", "")).startswith("service:")
+}
 
 
 def resolved(value: object) -> str:
@@ -39,12 +46,17 @@ def resolved(value: object) -> str:
     return re.sub(r"\$\{[A-Z_]+:-([^}]*)\}", r"\1", str(value))
 
 
+def workload(name: str) -> dict:
+    """The service's workload: its own, or for a SIDECARS service, that of the service whose network it shares."""
+    return WORKLOADS[SIDECARS.get(name, name)]
+
+
 def pod(name: str) -> dict:
-    return WORKLOADS[name]["spec"]["template"]["spec"]
+    return workload(name)["spec"]["template"]["spec"]
 
 
 def container(name: str) -> dict:
-    (only,) = pod(name)["containers"]
+    (only,) = [each for each in pod(name)["containers"] if each["name"] == name]
     return only
 
 
@@ -88,9 +100,15 @@ def tmpfs(name: str) -> dict[str, str]:
 # The manifests against compose.yaml
 
 
-def test_each_compose_service_is_one_workload_of_the_same_name():
-    assert sorted(WORKLOADS) == sorted(SERVICES)
-    assert len([o for o in OBJECTS if o["kind"] in ("Deployment", "StatefulSet", "Job")]) == len(SERVICES)
+def test_each_compose_service_is_one_workload_of_the_same_name_or_a_container_in_the_pod_whose_network_it_shares():
+    assert sorted(WORKLOADS) == sorted(set(SERVICES) - set(SIDECARS))
+    assert len([o for o in OBJECTS if o["kind"] in ("Deployment", "StatefulSet", "Job")]) == len(WORKLOADS)
+    assert SIDECARS == {"otel-lgtm-reads": "otel-lgtm"}  # the read-only door (known gap 20)
+    for name in WORKLOADS:  # each pod holds its own service's container, and those of the services in its network
+        inside = sorted([name, *(sidecar for sidecar, host in SIDECARS.items() if host == name)])
+        assert sorted(each["name"] for each in pod(name)["containers"]) == inside
+    for name in SIDECARS:  # the pod's ports and order are its own service's: a sidecar sets none of its own
+        assert not {"ports", "depends_on", "networks"} & set(SERVICES[name])
 
 
 @pytest.mark.parametrize("name", sorted(SERVICES))
@@ -126,7 +144,7 @@ def test_each_declares_the_settings_a_deploy_changes_for_recent_deploys_and_kind
     behavior settings (klaxon.patient.deploys), in its order; no other service declares any, and no other label is
     set until a test compares it."""
     labels = SERVICES[name].get("labels") or {}
-    annotations = (WORKLOADS[name]["spec"]["template"].get("metadata") or {}).get("annotations") or {}
+    annotations = (workload(name)["spec"]["template"].get("metadata") or {}).get("annotations") or {}
     assert set(labels) <= {tools.SETTINGS_LABEL} and annotations.get(tools.SETTINGS_LABEL) == labels.get(
         tools.SETTINGS_LABEL
     )
@@ -160,7 +178,7 @@ def test_a_service_without_a_health_check_has_no_probe():
 def test_each_volume_carries_over(name):
     # A folder in memory is compose.yaml's tmpfs, not one of its volumes: compared below.
     mounts = {m["mountPath"]: m for m in container(name)["volumeMounts"] if m["mountPath"] not in tmpfs(name)}
-    claims = {c["metadata"]["name"] for c in WORKLOADS[name]["spec"].get("volumeClaimTemplates", [])}
+    claims = {c["metadata"]["name"] for c in workload(name)["spec"].get("volumeClaimTemplates", [])}
     volumes = {v["name"]: v for v in pod(name).get("volumes", [])}
     assert len(mounts) == len(SERVICES[name]["volumes"])
     for entry in SERVICES[name]["volumes"]:
@@ -177,7 +195,7 @@ def test_each_volume_carries_over(name):
             else:
                 assert mount["subPath"] == path.name and path.relative_to(cluster.REPO).as_posix() in files
         else:  # a named volume: a volume claim of the same name, in a StatefulSet
-            assert WORKLOADS[name]["kind"] == "StatefulSet"
+            assert workload(name)["kind"] == "StatefulSet"
             assert mount["name"] == source and source in claims and source not in volumes
 
 
@@ -188,6 +206,15 @@ def test_each_volume_carries_over(name):
 ROOT = {"otel-lgtm"}  # the one service that runs as root: its official image does (00-namespace.yaml)
 POD_SECURITY = {"runAsNonRoot", "runAsUser", "runAsGroup", "seccompProfile"}
 CONTAINER_SECURITY = {"allowPrivilegeEscalation", "readOnlyRootFilesystem", "capabilities"}
+USER_SECURITY = {"runAsNonRoot", "runAsUser", "runAsGroup"}
+
+
+def user_security(name: str) -> dict:
+    """Where kind says which user runs a service: its pod's securityContext; for a SIDECARS service, its own
+    container's, since the pod's is the other service's."""
+    if name in SIDECARS:
+        return {key: value for key, value in container(name)["securityContext"].items() if key in USER_SECURITY}
+    return pod(name)["securityContext"]
 
 
 def user_of(name: str) -> tuple[int, int | None] | None:
@@ -201,8 +228,11 @@ def user_of(name: str) -> tuple[int, int | None] | None:
 
 @pytest.mark.parametrize("name", sorted(SERVICES))
 def test_each_runs_as_compose_yamls_user_by_number_and_only_one_as_root(name):
-    security = pod(name)["securityContext"]
-    assert set(security) <= POD_SECURITY and set(container(name).get("securityContext", {})) <= CONTAINER_SECURITY
+    security = user_security(name)
+    allowed = CONTAINER_SECURITY | (USER_SECURITY if name in SIDECARS else set())
+    assert (
+        set(pod(name)["securityContext"]) <= POD_SECURITY and set(container(name).get("securityContext", {})) <= allowed
+    )
     if name in ROOT:
         assert user_of(name) is None and not {"runAsNonRoot", "runAsUser", "runAsGroup"} & set(security)
         return
@@ -224,10 +254,13 @@ def test_each_container_is_locked_down_as_compose_yaml_says(name):
     assert pod(name)["securityContext"]["seccompProfile"] == {"type": "RuntimeDefault"}
 
 
-def test_our_own_images_run_read_only_and_the_official_images_write_in_their_own_folders():
+WRITES_NOTHING = {"otel-lgtm-reads"}  # HAProxy, set to write no file (docker/otel-lgtm/read-only-proxy.cfg)
+
+
+def test_our_own_images_and_the_read_only_door_run_read_only_and_the_other_images_write_in_their_own_folders():
     assert {name for name in SERVICES if SERVICES[name].get("read_only")} == {
         name for name in SERVICES if SERVICES[name]["image"] in OURS
-    }
+    } | WRITES_NOTHING
 
 
 @pytest.mark.parametrize("name", sorted(SERVICES))
@@ -285,11 +318,19 @@ def pod_security_levels(name: str) -> tuple[set[str], set[str]]:
     return baseline, baseline | restricted
 
 
-@pytest.mark.parametrize("name", sorted(SERVICES))
+@pytest.mark.parametrize("name", sorted(WORKLOADS))
 def test_each_pod_meets_baseline_and_each_but_otel_lgtms_meets_restricted(name):
     baseline, restricted = pod_security_levels(name)
     assert baseline == set()  # enforced on the namespace (00-namespace.yaml): a pod that breaks it is never made
     assert restricted == ({"capabilities", "runAsNonRoot"} if name in ROOT else set())
+
+
+def test_the_read_only_door_meets_restricted_on_its_own_in_otel_lgtms_pod(monkeypatch):
+    alone = json.loads(json.dumps(WORKLOADS["otel-lgtm"]))  # a copy, with only the door's container
+    spec = alone["spec"]["template"]["spec"]
+    spec["containers"] = [each for each in spec["containers"] if each["name"] == "otel-lgtm-reads"]
+    monkeypatch.setitem(WORKLOADS, "otel-lgtm", alone)
+    assert pod_security_levels("otel-lgtm") == (set(), set())
 
 
 def test_the_made_up_pod_security_check_finds_what_breaks_each_level(monkeypatch):
@@ -409,6 +450,9 @@ def test_the_namespace_enforces_pod_securitys_baseline_and_warns_of_restricted_a
 
 def test_what_compose_runs_once_runs_once_and_the_rest_keep_one_copy_running():
     for name, compose in SERVICES.items():
+        if name in SIDECARS:  # it runs as long as the pod it is in, as on Compose
+            assert compose.get("restart") == SERVICES[SIDECARS[name]].get("restart")
+            continue
         workload = WORKLOADS[name]
         if compose.get("restart") == "no":
             assert workload["kind"] == "Job" and workload["spec"]["backoffLimit"] == 0
@@ -822,6 +866,7 @@ def test_the_make_targets_drive_this_module():
 COMPARED = {"image", "build", "command", "entrypoint", "environment", "ports", "volumes", "healthcheck", "depends_on"}
 COMPARED |= {"restart", "init", "labels"}  # labels since 2026-12-03: the settings recent_deploys may show (below)
 COMPARED |= {"user", "read_only", "tmpfs", "cap_drop", "security_opt"}  # since 2026-12-16: locked down (above)
+COMPARED |= {"network_mode"}  # since 2026-12-18: a container in another service's pod (SIDECARS, above)
 CHECKED = {"test", "interval", "timeout", "retries", "start_period", "start_interval"}
 
 

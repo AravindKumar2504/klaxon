@@ -68,3 +68,12 @@ stringData:
     security.protocol=SASL_PLAINTEXT
     sasl.mechanism=PLAIN
     sasl.jaas.config=org.apache.kafka.common.security.plain.PlainLoginModule required username="kafka-admin" password="kafka-admin-kafka-dev-only";
+  # Each telemetry login's password (known gap 20): each service reads its own, and otel-lgtm's collector all of them.
+  # The harness's (klaxon-harness) is the collector's only: the injection pass, which uses it, runs on Compose only.
+  TELEMETRY_WEBHOOK_RECEIVER_PASSWORD: webhook-receiver-otel-dev-only
+  TELEMETRY_PAYMENTS_API_PASSWORD: payments-api-otel-dev-only
+  TELEMETRY_LEDGER_CONSUMER_PASSWORD: ledger-consumer-otel-dev-only
+  TELEMETRY_PAYMENT_CONFIRMER_PASSWORD: payment-confirmer-otel-dev-only
+  TELEMETRY_KLAXON_HARNESS_PASSWORD: klaxon-harness-otel-dev-only
+  # Grafana's admin password (known gap 20), otel-lgtm's only, as in compose.yaml.
+  GRAFANA_ADMIN_PASSWORD: admin-grafana-dev-only

@@ -17,7 +17,7 @@ import time
 import pytest
 
 from klaxon.patient import cluster, deploys
-from tests.test_cluster import OURS, PATIENT, ROOT, SERVICES, WORKLOADS, user_of
+from tests.test_cluster import OURS, PATIENT, ROOT, SERVICES, SIDECARS, WORKLOADS, user_of, workload
 from tests.test_rollback_on_kind import FIELDS, POLICY, VERSION
 
 pytestmark = pytest.mark.kind
@@ -248,7 +248,9 @@ LOOK = (
 
 
 def inside(name: str, *command: str) -> str:
-    return cluster.kubectl("exec", f"{WORKLOADS[name]['kind'].lower()}/{name}", "--", *command).strip()
+    """A command in the service's own container: in its own pod, or for a SIDECARS service, in the pod it shares."""
+    where = f"{workload(name)['kind'].lower()}/{SIDECARS.get(name, name)}"
+    return cluster.kubectl("exec", where, "--container", name, "--", *command).strip()
 
 
 @pytest.mark.parametrize("name", sorted(n for n in SERVICES if SERVICES[n]["image"] == PATIENT))
@@ -258,7 +260,7 @@ def test_each_python_service_runs_as_10001_on_a_read_only_root_and_writes_only_i
 
 
 @pytest.mark.parametrize(
-    "name", sorted(n for n in SERVICES if SERVICES[n]["image"] not in OURS and WORKLOADS[n]["kind"] != "Job")
+    "name", sorted(n for n in SERVICES if SERVICES[n]["image"] not in OURS and workload(n)["kind"] != "Job")
 )
 def test_each_official_image_runs_as_compose_yamls_user(name):
     uid = int(inside(name, "id", "-u"))

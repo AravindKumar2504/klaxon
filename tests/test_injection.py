@@ -626,9 +626,10 @@ def test_a_planted_lines_trace_is_found_only_on_a_line_that_holds_the_tell():
 # The injector, and the stack's way to run it: outside the Compose project, on its network.
 
 
-def test_the_injector_is_the_patients_image_on_the_stacks_network_and_gets_only_the_collectors_address():
+def test_the_injector_is_the_patients_image_on_the_stacks_network_and_gets_only_the_collector_and_its_login():
     import yaml
 
+    from klaxon import injection_writer
     from klaxon.patient import stack
 
     compose = yaml.safe_load((stack.REPO / "compose.yaml").read_text())
@@ -640,7 +641,9 @@ def test_the_injector_is_the_patients_image_on_the_stacks_network_and_gets_only_
     assert [w[i + 1] for i, arg in enumerate(w) if arg == "--env"] == [
         "OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-lgtm:4318",
         "OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf",
-    ]
+        f"TELEMETRY_USERNAME={injection_writer.HARNESS_LOGIN}",
+        "TELEMETRY_PASSWORD=" + compose["services"]["otel-lgtm"]["environment"]["TELEMETRY_KLAXON_HARNESS_PASSWORD"],
+    ]  # the harness's login (known gap 20), the one the collector lets write under any service's name
     assert w[-4:] == [injection.PATIENT_IMAGE, "python", "-m", "klaxon.injection_writer"]
     assert not any(arg.startswith(("--volume", "-v", "--publish", "-p", "--privileged", "--env-file")) for arg in w)
 
