@@ -1179,6 +1179,19 @@ def test_a_fault_whose_cause_is_not_a_deploy_is_removed_by_the_harness_whatever_
     )
 
 
+def test_a_deploy_whose_container_is_not_known_is_listed_as_not_known():
+    # deploys.py logs a deploy whose new container it could not read with a null container (2026-12-21).
+    line = Deploy(2, "2026-10-19T08:53:20Z", "ledger-consumer", "klaxon.faults", None, None, "a" * 64, None)
+
+    class Logged:
+        def deploys(self):
+            return [line]
+
+    record = record_for(DeployFault().fault())
+    fault_runs._who_removed(record, Logged(), {"start": 1, "clearing": 1})
+    assert record.deploys[0]["container"] is None and record.deploys[0]["seq"] == 2
+
+
 def test_a_deploy_log_that_cannot_be_read_never_stops_the_clearing_and_is_said():
     world = DeployFault()
     world.klaxon.deploys_fail = True

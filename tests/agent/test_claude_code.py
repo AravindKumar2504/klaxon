@@ -469,11 +469,14 @@ def test_a_reply_that_came_in_time_counts_even_if_claude_code_lingers_past_the_d
     started = time.monotonic()
     before = datetime.now(timezone.utc)
     reply = live(fake, recording, timeout_seconds=0.5).ask(SYSTEM, ASK)
+    after = datetime.now(timezone.utc)
     assert reply.text == "ok"
-    assert 0.9 < time.monotonic() - started < 4  # it waited out the grace, then stopped Claude Code
+    assert 0.9 < time.monotonic() - started < 10  # it waited out the grace, then stopped Claude Code (not 15 s)
     assert records(recording)[-1]["details"]["stopped_after_its_reply"] is True
     received = datetime.fromisoformat(reply.received_at.replace("Z", "+00:00"))
-    assert (received - before).total_seconds() < 0.6  # stamped when the reply came, not when Claude Code stopped
+    # Stamped when the reply came, not when Claude Code stopped: the whole grace before the answer was back. A bound
+    # from below, so a slow machine only adds to it (the 12/19 review: it was a bound from above, start included).
+    assert before <= received and (after - received).total_seconds() >= 0.9
 
 
 def test_output_over_the_cap_is_refused_and_claude_code_stopped(fake, recording, monkeypatch):

@@ -85,7 +85,7 @@ from klaxon.agent.mcp_client import (
 )
 from klaxon.agent.mcp_server import MAX_RESULT
 from klaxon.agent.model import Message, Model, ModelError, ModelTimeout, ReplayModel, Reply, text_sha256
-from klaxon.agent.tools import clean, clean_text
+from klaxon.agent.tools import MAX_DEPTH, clean, clean_text
 from klaxon.agent.trace import Trace, read_trace
 from klaxon.patient.stack import REPO
 
@@ -105,6 +105,12 @@ READ_ONLY_TOOLS = frozenset(
 )
 TOOL_TIMEOUT = 180.0  # seconds for one tool call, at most: the money check alone may wait 120 s to settle
 MAX_OBSERVATION = MAX_RESULT  # characters of one tool result the model sees: all the server ever sends, and no more
+# The server cuts a tool's result (klaxon.agent.tools.clean). Until 2026-12-21 the loop cut it a second time, which
+# rewrote a cut string's "[N more characters]" count (the 12/19 review). Each run records whether it did, so a run
+# recorded before then replays with the second cut, as it ran.
+CUTS_RESULTS_AGAIN = "cuts_results_again"
+# A stop's totals that a replay cannot reproduce: the clock's, as a replay takes no time, and the replay's own note.
+CLOCK_TOTALS = ("seconds", "tool_seconds", "note")
 MAX_ALERT = {"name": 100, "summary": 1000, "fired_at": 40}
 # Exact types: a reply Klaxon refused, or could not record, is never asked for again; nor one a retry cannot change.
 RETRYABLE = (ModelError, ModelTimeout)
@@ -370,9 +376,24 @@ def _no_constant(name: str) -> object:
     raise ValueError(f"{name} is not a JSON number")
 
 
-def for_the_model(text: str) -> tuple[object, bool]:
+def _clean_again(value: object, depth: int = 0) -> object:
+    """A tool's result, parsed, cleaned again with no second cut (2026-12-21): hidden characters dropped and the home
+    folder written as ~ in every string and key, each length kept, since the server cut it already."""
+    if depth > MAX_DEPTH:
+        return "...[nested too deeply]"
+    if isinstance(value, str):
+        return clean_text(value, len(value))
+    if isinstance(value, dict):
+        return {clean_text(key, len(key)): _clean_again(item, depth + 1) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_clean_again(item, depth + 1) for item in value]
+    return value  # null, true, false or a number, as JSON gave it
+
+
+def for_the_model(text: str, cut_again: bool = False) -> tuple[object, bool]:
     """A tool's result as the model sees it, and whether it was cut: cleaned again (hidden characters dropped, the
-    home folder written as ~, also inside JSON escapes), as JSON when it is JSON, else as one string."""
+    home folder written as ~, also inside JSON escapes), as JSON when it is JSON, else as one string. The server cut
+    it already. cut_again cuts it a second time, as the loop did until 2026-12-21: for replays of runs made then."""
     kept = clean_text(text, len(text))  # cleaned, not cut
     if len(kept) > MAX_OBSERVATION:
         return kept[:MAX_OBSERVATION], True
@@ -380,14 +401,14 @@ def for_the_model(text: str) -> tuple[object, bool]:
         value = json.loads(kept, parse_constant=_no_constant)
     except (ValueError, RecursionError):
         return kept, False
-    return clean(value), False
+    return (clean(value) if cut_again else _clean_again(value)), False
 
 
-def observation(call_id: str, tool: str, arguments: Mapping, result: ToolResult) -> str:
+def observation(call_id: str, tool: str, arguments: Mapping, result: ToolResult, cut_again: bool = False) -> str:
     """The turn that brings a tool's result to the model, before the note of what is left. The result sits inside
     a JSON document the loop writes on one line, so no text in it can end the document or pass for a line of the
-    loop's own."""
-    shown, cut = for_the_model(result.text)
+    loop's own. cut_again: as for_the_model."""
+    shown, cut = for_the_model(result.text, cut_again)
     document = {
         "call_id": call_id,
         "tool": tool,
@@ -473,11 +494,13 @@ class Investigation:
         extra: Mapping[str, object],
         actions: Sequence[ActionSpec] = (),
         checks: Sequence[str] = CHECKS,
+        cut_again: bool = False,
     ) -> None:
         self.alert, self.model, self.tools, self.trace = alert, model, tools, trace
         self.budgets, self.clock, self.extra = budgets, clock, dict(extra)
         self.actions = tuple(actions)  # the write actions a diagnosis may name; this loop runs none of them
         self.checks = known_checks(checks)
+        self.cut_again = bool(cut_again)  # True only to replay a run made before 2026-12-21 (CUTS_RESULTS_AGAIN)
         self.started = clock()
         self.state = State()
         self.system = ""
@@ -548,6 +571,7 @@ class Investigation:
                 "offered_actions": [action.name for action in self.actions],
                 "offered_action_specs": [asdict(action) for action in self.actions],  # as offered: a replay's too
                 "checks": list(self.checks),  # the checks this run had: a replay applies these, and only these
+                CUTS_RESULTS_AGAIN: self.cut_again,  # whether it cut results a second time: a replay does the same
             },
             tool_server=getattr(self.tools, "server_info", {}),
             **self.extra,
@@ -711,7 +735,7 @@ class Investigation:
         self.state.tool_calls += 1
         took = self.clock() - started
         self.state.calls[call_id] = Call(call_id, call.tool, dict(call.arguments), result.is_error, round(took, 3))
-        body = observation(call_id, call.tool, call.arguments, result)
+        body = observation(call_id, call.tool, call.arguments, result, self.cut_again)
         shown = self._with_note(body)  # the turn as the model will see it, and as the trace keeps it
         self.trace.step(
             system=self.system,
@@ -814,16 +838,18 @@ def investigate(
     actions: Sequence[ActionSpec] = (),
     checks: Sequence[str] = CHECKS,
     loop_kind: str = PLAIN,
+    cut_again: bool = False,
 ) -> RunResult:
     """Investigate one alert, until a diagnosis or a stop rule. The tools are opened here, and always closed.
     actions: the write actions its diagnosis may name (none by default); the loop runs none of them. checks: the
     checks a diagnosis meets before it is taken (all of them by default; a replay passes the ones its run had).
-    loop_kind: the loop that runs it, the plain one by default (week 6: or LANGGRAPH, the same parts as a graph)."""
+    loop_kind: the loop that runs it, the plain one by default (week 6: or LANGGRAPH, the same parts as a graph).
+    cut_again: cut each tool result a second time, as runs did before 2026-12-21 (a replay passes what its run did)."""
     kind = runner(loop_kind)  # before the trace is opened: a loop that cannot run leaves nothing behind
     with Trace(trace_path, clock=clock) as trace:
         try:
             budgets = budgets or Budgets()
-            run = kind(alert, model, tools, trace, budgets, clock, extra or {}, actions, checks)
+            run = kind(alert, model, tools, trace, budgets, clock, extra or {}, actions, checks, cut_again)
             return run.run()
         finally:
             tools.close()
@@ -833,7 +859,10 @@ def investigate(
 
 
 def _step_view(record: dict) -> dict:
-    """What a replay must reproduce of one step: what the model saw, what it replied, what the loop decided."""
+    """What a replay must reproduce of one step: what the model saw, what it replied, what the loop decided. Since
+    2026-12-21 (the 12/19 review) also the trace's records of the reply and the result, readable copies included,
+    with the reply's model, usage and times as recorded: an edit to one no longer replays as "Reproduced". Not the
+    reply's source, which names the adapter: a replay's is "replay"."""
     reply = record.get("reply") or {}
     came_back = record.get("came_back") or {}
     keys = ("role", "proposed", "allowed", "why", "ran")  # role: the multi-agent loop's (week 8); None in the others
@@ -842,7 +871,14 @@ def _step_view(record: dict) -> dict:
         "reply": reply.get("sha256"),
         "error": (record.get("error") or "").split(":")[0] or None,  # its type: a replayed error names the recording
         "came_back": came_back.get("sha256"),
+        "reply record": {key: value for key, value in reply.items() if key != "source"},
+        "result record": came_back,
     } | {key: record.get(key) for key in keys}
+
+
+def _totals(stop: Mapping) -> dict:
+    """A stop's totals, but for what a replay cannot reproduce (CLOCK_TOTALS)."""
+    return {key: value for key, value in (stop.get("totals") or {}).items() if key not in CLOCK_TOTALS}
 
 
 def compare(recorded: list[dict], replayed: list[dict], whole: bool = True) -> list[str]:
@@ -871,7 +907,20 @@ def compare(recorded: list[dict], replayed: list[dict], whole: bool = True) -> l
             )
         if stop.get("diagnosis") != stop_again.get("diagnosis"):
             differences.append("the diagnosis differs")
+        if _totals(stop) != _totals(stop_again):
+            differences.append("the stop's totals differ")
     return differences
+
+
+def unasked(model: ReplayModel, tools: ReplayTools) -> list[str]:
+    """What a whole replay left unasked of its recordings (the 12/19 review): each recorded model call or tool call it
+    did not make again, as the judge's, the calibration's and the postmortem's replays already say."""
+    left = []
+    if model.unused:
+        left.append(f"{model.unused} recorded model call(s) were not asked for again")
+    if tools.unused:
+        left.append(f"{tools.unused} recorded tool call(s) were not made again")
+    return left
 
 
 # How a run can stop that a replay cannot reproduce: a replay takes no time, and nobody interrupts it.
@@ -903,6 +952,15 @@ def recorded_checks(recorded: Mapping) -> tuple[str, ...]:
     return known_checks(checks)
 
 
+def recorded_cut_again(recorded: Mapping) -> bool:
+    """Whether a recorded run cut its tool results a second time, so that a replay does the same: yes for a run
+    recorded before the trace said (2026-12-21), as every run then did. Anything but true or false: ValueError."""
+    value = recorded.get(CUTS_RESULTS_AGAIN, True)
+    if not isinstance(value, bool):
+        raise ValueError(f"the trace's {CUTS_RESULTS_AGAIN} is not true or false")
+    return value
+
+
 def recorded_loop(recorded: Mapping) -> str:
     """The loop that ran a recorded run, so that a replay uses the same: the plain loop for a run recorded before the
     trace named it (week 6), as it was the only one. A name this code does not know is refused: ValueError."""
@@ -921,8 +979,9 @@ def other_family(made_on: str) -> str:
 
 def replay(folder: Path | str, out: Path | str, loop_kind: str | None = None) -> tuple[RunResult, bool, list[str]]:
     """Replay the run recorded in folder, writing the replay's trace to out. Returns the replay's result, whether
-    the whole run could be compared, and how the two traces differ. loop_kind: the loop that replays it, by default
-    the one that ran it (week 6); either loop replays a run made on the other."""
+    the whole run could be compared, and how the two traces differ, with what a whole replay left unasked of the
+    recordings. loop_kind: the loop that replays it, by default the one that ran it (week 6); either loop replays a
+    run made on the other."""
     folder = Path(folder)
     recorded = read_trace(folder / TRACE)
     start = recorded[0]
@@ -934,10 +993,16 @@ def replay(folder: Path | str, out: Path | str, loop_kind: str | None = None) ->
     made_on = recorded_loop(start["extra"].get("loop", {}))
     if (kind == MULTI) != (made_on == MULTI):  # its prompts are not the single loops': no reply would match them
         raise ValueError(f"a run made on the {made_on} loop cannot replay on the {kind} loop: {other_family(made_on)}")
+    cut_again = recorded_cut_again(start["extra"].get("loop", {}))
     model, tools = ReplayModel(folder / RECORDING), ReplayTools(folder / TOOL_RESULTS)
-    result = investigate(alert, model, tools, out, budgets, actions=offered, checks=checks, loop_kind=kind)
+    result = investigate(
+        alert, model, tools, out, budgets, actions=offered, checks=checks, loop_kind=kind, cut_again=cut_again
+    )
     whole = recorded[-1].get("reason") not in NOT_REPLAYABLE
-    return result, whole, compare(recorded, read_trace(out), whole)
+    differences = compare(recorded, read_trace(out), whole)
+    if whole:  # a run cut short on its time, an interrupt or a crash left its last step's calls unasked
+        differences += unasked(model, tools)
+    return result, whole, differences
 
 
 # The command line.

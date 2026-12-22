@@ -3,6 +3,7 @@ planned from the deploy log and the running container, what makes it refuse, and
 Nothing here is approved by a person: these call plan() and run() directly. The gate's tests show who may."""
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -177,6 +178,23 @@ def test_a_container_recreated_outside_the_log_is_never_rolled_back():
         actions.plan("rollback_deploy", {"service": LEDGER}, deployer)
 
 
+def test_a_deploy_whose_container_is_not_known_is_never_rolled_back():
+    # Its container could not be read right after it, so the log says null (2026-12-21): nothing to check against.
+    docker, deployer = after_a_bad_deploy()
+    latest = DeployLog().latest(LEDGER)
+    DeployLog().append(
+        at=latest.at,
+        service=LEDGER,
+        by="klaxon.faults",
+        container=None,
+        settings=None,
+        replaced_container=latest.container,
+        replaced_settings=latest.settings,
+    )
+    with pytest.raises(ActionRefused, match="does not know the container ledger-consumer's latest deploy made"):
+        actions.plan("rollback_deploy", {"service": LEDGER}, deployer)
+
+
 def test_a_service_whose_settings_changed_since_its_logged_deploy_is_refused():
     docker, deployer = after_a_bad_deploy()
     docker.containers[LEDGER][1]["LEDGER_HANDLER"] = "idempotent"  # changed in place, outside the log
@@ -279,24 +297,35 @@ def test_a_rollback_that_fails_in_docker_says_so_and_logs_no_deploy():
     assert len(DeployLog().records()) == 1
 
 
-@pytest.mark.parametrize("breaks", ["docker", "log"])
+HUNG = subprocess.TimeoutExpired(["/usr/local/bin/docker", "context", "inspect"], 600)
+
+
+@pytest.mark.parametrize(
+    "breaks", ["docker", "log", "a hung docker", "docker in the lock", "a hung docker in the lock"]
+)
 def test_what_fails_before_anything_changes_is_said_as_nothing_done(breaks):
     """Docker no longer this Mac's, or the deploy log gone bad, while the request waited: nothing is deployed, and
-    the action says so ("not run" at the gate), never "failed"."""
+    the action says so ("not run" at the gate), never "failed". The 12/19 review: also docker that fails or does not
+    answer in time, before the deploy changed anything, under its lock."""
     docker, deployer = after_a_bad_deploy()
     plan = actions.plan("rollback_deploy", {"service": LEDGER}, deployer)
-    if breaks == "docker":
+    if breaks in ("docker", "a hung docker"):
 
         def elsewhere():
+            if breaks == "a hung docker":
+                raise HUNG
             raise StackError("refusing: docker points at 'tcp://10.0.0.5:2376', not this machine")
 
         docker.ensure_local = elsewhere
         deployer = docker.deployer()
-    else:
+    elif breaks == "log":
         with open(DeployLog().path, "a") as handle:
             handle.write("{edited by hand\n")
+    else:
+        docker.ps_fails = HUNG if breaks == "a hung docker in the lock" else StackError("docker compose ps failed (1)")
     ups = len(docker.ups())
-    with pytest.raises(ActionRefused, match="nothing was done"):
+    said = "nothing was done: docker did not answer within 600 s" if "hung" in breaks else "nothing was done"
+    with pytest.raises(ActionRefused, match=said):
         actions.run(plan, deployer, by="Klaxon, approved request r-0a1b")
     assert len(docker.ups()) == ups
 

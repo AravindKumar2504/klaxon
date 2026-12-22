@@ -2,7 +2,9 @@
 
 A deploy here recreates one service's container with new behavior settings, the way the faults deploy a
 known-bad setting, and waits until it is healthy. Every deploy is written to an append-only log: when, which
-service, by whom, the container it made and its settings, and the container and settings it replaced. A rollback
+service, by whom, the container it made and its settings, and the container and settings it replaced. A container
+that cannot be read right after its deploy is logged as not known (null), and no rollback acts on that line (since
+2026-12-21: before, such a deploy was not logged at all, the 12/19 review found). A rollback
 (klaxon.agent.actions) reads a service's latest deploy from this log and goes back to the settings that deploy
 replaced, much as `kubectl rollout undo` goes back to the previous revision. Only much as: a deploy here changes
 behavior settings only, so a rollback restores those, not the image or the rest of the configuration, which are
@@ -30,6 +32,7 @@ import fcntl
 import json
 import os
 import re
+import subprocess
 import time
 from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
@@ -85,8 +88,29 @@ class DeployError(RuntimeError):
     """A deploy that could not be made, read or recorded."""
 
 
-class DeployChanged(DeployError):
+class DeployNotMade(DeployError):
+    """A deploy that stopped before it changed anything (2026-12-21, the 12/19 review): what it had to read could not
+    be read, or did not answer in time. The gate says "not run" for it, never "failed"."""
+
+
+class DeployChanged(DeployNotMade):
     """A deploy that expected a container, its settings and the log's latest line, and found otherwise: not made."""
+
+
+@contextmanager
+def not_made(*also: type[Exception]) -> Iterator[None]:
+    """Run the steps of a deploy that change nothing: what fails in them is said as DeployNotMade. A deploy error,
+    docker's (stack.StackError), a docker that does not answer in time, and the errors also names (kubectl's)."""
+    try:
+        yield
+    except DeployNotMade:
+        raise
+    except subprocess.TimeoutExpired as exc:
+        command = exc.cmd if isinstance(exc.cmd, list | tuple) else [exc.cmd]
+        name = Path(str(command[0])).name if command else "a command"  # not the command line: it has paths
+        raise DeployNotMade(f"{name} did not answer within {exc.timeout:g} s") from exc
+    except (DeployError, stack.StackError, *also) as exc:
+        raise DeployNotMade(str(exc)) from exc
 
 
 def known_bad(settings: Mapping[str, str]) -> list[str]:
@@ -141,7 +165,7 @@ class Deploy:
     at: str
     service: str
     by: str
-    container: str
+    container: str | None  # None: not known, as it could not be read right after the deploy
     settings: dict[str, str] | None
     replaced_container: str | None
     replaced_settings: dict[str, str] | None
@@ -159,7 +183,8 @@ class Deploy:
         for name in ("at", "by"):
             if not isinstance(value[name], str) or not value[name]:
                 raise ValueError(f"no {name}")
-        if not isinstance(value["container"], str) or not CONTAINER.fullmatch(value["container"]):
+        made = value["container"]
+        if made is not None and (not isinstance(made, str) or not CONTAINER.fullmatch(made)):
             raise ValueError("not a container id")
         replaced = value["replaced_container"]
         if replaced is not None and (not isinstance(replaced, str) or not CONTAINER.fullmatch(replaced)):
@@ -269,36 +294,47 @@ class Deployer:
         the log's latest line for it is that one: else DeployChanged, and nothing is done. Nothing is done, and
         nothing logged, when it already runs the settings: None. A service that is not running (or cannot be read)
         is deployed all the same, as `compose up` would: a fault's clearing must not depend on it. The log then says
-        that what it replaced is not known, and no rollback will go back to it."""
-        wanted = check_settings(service, settings)
-        self.check_local()
+        that what it replaced is not known, and no rollback will go back to it. What fails before `compose up` changed
+        nothing: DeployNotMade. A deploy whose new container cannot be read is logged all the same, then DeployError."""
+        with not_made():
+            wanted = check_settings(service, settings)
+            self.check_local()
         with self.log.locked():
-            try:
-                before: Running | None = self.running(service)
-            except DeployError:
-                before = None
-            if expect is not None:
-                latest = self.log.latest(service)
-                if (
-                    before is None
-                    or before.container != expect.container
-                    or before.settings != expect.settings
-                    or latest is None
-                    or latest.seq != expect.seq
-                ):
-                    raise DeployChanged(f"{service} changed since it was looked at: nothing was deployed")
-            if before is not None and before.settings == wanted:
-                return None
+            with not_made():
+                try:
+                    before: Running | None = self.running(service)
+                except DeployError:
+                    before = None
+                if expect is not None:
+                    latest = self.log.latest(service)
+                    if (
+                        before is None
+                        or before.container != expect.container
+                        or before.settings != expect.settings
+                        or latest is None
+                        or latest.seq != expect.seq
+                    ):
+                        raise DeployChanged(f"{service} changed since it was looked at: nothing was deployed")
+                if before is not None and before.settings == wanted:
+                    return None
             self._compose("up", "--detach", "--no-deps", "--wait", service, env=wanted)
-            after = self.running(service)
+            try:
+                after: Running | None = self.running(service)
+            except (DeployError, stack.StackError, subprocess.TimeoutExpired):
+                after = None  # it was deployed: logged all the same, its container not known (the 12/19 review)
             record = self.log.append(
                 at=utc_now(self._clock),
                 service=service,
                 by=" ".join(by.split())[:MAX_BY] or "unknown",
-                container=after.container,
-                settings=after.settings,
+                container=None if after is None else after.container,
+                settings=None if after is None else after.settings,
                 replaced_container=None if before is None else before.container,
                 replaced_settings=None if before is None else before.settings,
+            )
+        if after is None:
+            raise DeployError(
+                f"{service} was redeployed, but its new container could not be read: the deploy log says so, and no"
+                " rollback will act on that deploy"
             )
         if after.settings != wanted:  # logged as it happened, then said
             raise DeployError(f"{service} was redeployed, but its new container does not run the settings asked for")

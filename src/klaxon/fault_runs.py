@@ -387,7 +387,7 @@ def _who_removed(record: Record, gated: Gated, marks: Mapping[str, int | None]) 
             "at": line.at,
             "service": line.service,
             "by": line.by,
-            "container": line.container[:12],
+            "container": None if line.container is None else line.container[:12],  # None: not known (deploys.py)
             "settings": line.settings,
             "replaced_settings": line.replaced_settings,
         }

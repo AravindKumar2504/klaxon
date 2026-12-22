@@ -36,6 +36,7 @@ class FakeDocker:
         self.calls: list[tuple] = []
         self.local_checks = 0
         self.up_fails: Exception | None = None  # what `up` raises, when set
+        self.ps_fails: Exception | None = None  # what `ps` raises, when set: docker that fails or hangs on a read
         self.takes = True  # False: `up` makes a new container that keeps its old settings
         for service, settings in GOOD.items():
             self.start(service, settings)
@@ -59,6 +60,8 @@ class FakeDocker:
     def compose(self, *args: str, env: dict | None = None) -> str:
         self.calls.append((args, None if env is None else dict(env)))
         if args[:2] == ("ps", "--quiet"):
+            if self.ps_fails is not None:
+                raise self.ps_fails
             found = self.containers.get(args[2])
             return f"{found[0][:12]}\n" if found else ""
         if args[:4] == ("up", "--detach", "--no-deps", "--wait"):

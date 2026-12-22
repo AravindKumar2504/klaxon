@@ -652,28 +652,32 @@ class ClusterDeployer:
         """Roll the service out with these settings, wait until the rollout is done, and log the deploy, all under
         the deploy lock; with expect, only if the service still runs that revision with those settings and the log's
         latest line for it is that one (else DeployChanged, and nothing is done). None, with nothing done, when it
-        already runs them. A service whose revision cannot be read is deployed all the same, as on Compose."""
-        wanted = deploys.check_settings(service, settings)
-        self.check_local()
+        already runs them. A service whose revision cannot be read is deployed all the same, as on Compose. As on
+        Compose too (2026-12-21): what fails before the patch, or a patch the cluster refused whole, changed nothing
+        (DeployNotMade); a rollout whose new revision cannot be read is logged all the same, then DeployError."""
+        with deploys.not_made(ClusterError):
+            wanted = deploys.check_settings(service, settings)
+            self.check_local()
         with self.log.locked():
-            try:  # one read: the patch tests the very resourceVersion the expect was checked on (week 6, item 5)
-                deployment, current = self._current(service)
-                before: deploys.Running | None = self._running_of(service, current)
-            except deploys.DeployError:
-                deployment, before = self._get("deployment", service), None
-            if expect is not None:
-                latest = self.log.latest(service)
-                if (
-                    before is None
-                    or before.container != expect.container
-                    or before.settings != expect.settings
-                    or latest is None
-                    or latest.seq != expect.seq
-                ):
-                    raise deploys.DeployChanged(f"{service} changed since it was looked at: nothing was deployed")
-            if before is not None and before.settings == wanted:
-                return None
-            patch = self._patch(service, deployment, wanted)
+            with deploys.not_made(ClusterError):
+                try:  # one read: the patch tests the very resourceVersion the expect was checked on (week 6, item 5)
+                    deployment, current = self._current(service)
+                    before: deploys.Running | None = self._running_of(service, current)
+                except deploys.DeployError:
+                    deployment, before = self._get("deployment", service), None
+                if expect is not None:
+                    latest = self.log.latest(service)
+                    if (
+                        before is None
+                        or before.container != expect.container
+                        or before.settings != expect.settings
+                        or latest is None
+                        or latest.seq != expect.seq
+                    ):
+                        raise deploys.DeployChanged(f"{service} changed since it was looked at: nothing was deployed")
+                if before is not None and before.settings == wanted:
+                    return None
+                patch = self._patch(service, deployment, wanted)
             try:
                 self._kubectl("patch", "deployment", service, "--type", "json", "--patch", patch)
             except ClusterError:
@@ -685,7 +689,7 @@ class ClusterDeployer:
                         raise deploys.DeployChanged(
                             f"{service} changed since it was read: nothing was deployed"
                         ) from None
-                    raise deploys.DeployError(
+                    raise deploys.DeployNotMade(
                         f"{service}'s rollout was refused by the cluster: nothing was deployed"
                     ) from None
             status = ("rollout", "status", f"deployment/{service}", f"--timeout={WAIT_SECONDS}s")
@@ -693,15 +697,23 @@ class ClusterDeployer:
                 self._kubectl(*status, timeout=WAIT_SECONDS + 60)
             except ClusterError as exc:  # changed, but not seen done: not logged, as a failed `compose up --wait`
                 raise deploys.DeployError(f"{service} was patched, but its rollout was not seen done: {exc}") from None
-            after = self.running(service)
+            try:
+                after: deploys.Running | None = self.running(service)
+            except (deploys.DeployError, ClusterError, subprocess.TimeoutExpired):
+                after = None  # it was rolled out: logged all the same, its revision not known (as on Compose)
             record = self.log.append(
                 at=deploys.utc_now(self._clock),
                 service=service,
                 by=" ".join(by.split())[: deploys.MAX_BY] or "unknown",
-                container=after.container,
-                settings=after.settings,
+                container=None if after is None else after.container,
+                settings=None if after is None else after.settings,
                 replaced_container=None if before is None else before.container,
                 replaced_settings=None if before is None else before.settings,
+            )
+        if after is None:
+            raise deploys.DeployError(
+                f"{service} was rolled out, but its new revision could not be read: the deploy log says so, and no"
+                " rollback will act on that deploy"
             )
         if after.settings != wanted:  # logged as it happened, then said
             raise deploys.DeployError(

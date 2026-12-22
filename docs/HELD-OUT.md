@@ -49,4 +49,4 @@ The final packet asks for "a held-out set": cases set aside before anything was 
 |---|---|---|
 | 2026-11-29 | `5df480e04433c65cc8e78a32e855736c947b558f3a81be64af928510eca925c5` | not stated |
 
-On 2026-12-12 one line of `src/klaxon/agent/mcp_server.py`, in its opening docstring, was reworded to name nothing narrower than Northeastern University (`78d8bff`). No code under `src/klaxon/agent/` has changed since the tag: `git diff heldout-freeze -- src/klaxon/agent` shows only that line.
+On 2026-12-12 one line of `src/klaxon/agent/mcp_server.py`, in its opening docstring, was reworded to name nothing narrower than Northeastern University (`78d8bff`). Until 2026-12-21 that was the only change under `src/klaxon/agent/` since the tag. On 2026-12-21, after the held-out runs, the fixes from the code review of 2026-12-19 changed `loop.py`, `gate.py` and `actions.py` there (`e4a828b`; `STATUS.md`, "The 12/19 review's small bugs"). So `git diff heldout-freeze -- src/klaxon/agent` now shows those changes too. The held-out runs used the agent at the tag.

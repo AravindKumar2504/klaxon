@@ -103,7 +103,7 @@ def test_a_tool_that_does_not_answer_in_time_is_a_timeout_and_the_server_is_stop
     started = time.monotonic()
     with pytest.raises(mc.McpTimeout, match="gave no answer within 0.5 s; the tool server was stopped"):
         client.call("service_health", {}, timeout=0.5)
-    assert time.monotonic() - started < 2.0  # the fake answers after 3 s
+    assert time.monotonic() - started < 15  # the fake answers after 30 s: far apart on any machine (12/19 review)
     assert proc.poll() is not None and client._transport is None
     with pytest.raises(mc.McpError, match="not running"):
         client.call("service_health", {}, timeout=1)
@@ -131,7 +131,7 @@ def test_a_server_that_never_finishes_the_handshake_is_a_timeout():
     started = time.monotonic()
     with pytest.raises(mc.McpTimeout, match="did not start within 0.5 s"):
         client.open()
-    assert time.monotonic() - started < 2.0 and client._transport is None
+    assert time.monotonic() - started < 15 and client._transport is None  # the fake starts after 30 s
 
 
 def test_a_server_that_exits_mid_call_is_an_error_with_its_last_words():
