@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "klaxon"
-version = "0.0.1"
+version = "1.0.0"
 description = "An AI on-call engineer for a payments system (in progress). So far: a synthetic payments patient, live in Docker Compose, and the money check."
 requires-python = ">=3.12"
 dependencies = []

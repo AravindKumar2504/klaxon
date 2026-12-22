@@ -663,7 +663,7 @@ def test_the_trace_starts_with_the_alert_budgets_tools_and_allow_list(tmp_path):
     assert start["budgets"] == {"steps": 12, "tool_calls": 10, "seconds": 600.0, "retries": 2, "model_retries": 1}
     assert start["tools"] == list(REAL) and start["extra"]["loop"]["allowed_tools"] == sorted(REAL)
     assert start["extra"]["alert"] == {"name": ALERT.name, "summary": ALERT.summary, "fired_at": None}
-    assert start["extra"]["tool_server"] == {"name": "klaxon-ops", "version": "0.0.1", "protocol": "2025-11-25"}
+    assert start["extra"]["tool_server"] == {"name": "klaxon-ops", "version": "1.0.0", "protocol": "2025-11-25"}
     assert start["source"] == "scripted" and "no model was called" in start["label"]
 
 

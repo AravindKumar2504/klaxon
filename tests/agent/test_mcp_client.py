@@ -62,7 +62,7 @@ def test_the_real_server_completes_the_handshake_and_lists_eight_read_only_tools
         "money_check",
     ]
     assert all(spec.read_only for spec in specs)
-    assert client.server_info == {"name": "klaxon-ops", "version": "0.0.1", "protocol": "2025-11-25"}
+    assert client.server_info == {"name": "klaxon-ops", "version": "1.0.0", "protocol": "2025-11-25"}
 
 
 def test_a_tool_error_from_the_real_server_comes_back_as_a_result_marked_as_one(real):

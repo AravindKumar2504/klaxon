@@ -2,11 +2,11 @@
 
 [![CI](https://github.com/AravindKumar2504/klaxon/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AravindKumar2504/klaxon/actions/workflows/ci.yml)
 
-Klaxon is an AI on-call engineer for a payments system. When an alert fires, it investigates metrics, logs and traces through read-only tools, and writes a diagnosis that cites its evidence. It can ask to roll back a deploy, and a person approves by typing the request's id in a terminal. Code then checks two things: whether the system is healthy again, and whether the money is right (the ledger balances, and no payment was lost or counted twice). On request, Klaxon then drafts the postmortem, for a person to review.
+Klaxon is an AI on-call engineer for a payments system. When an alert fires, it investigates metrics, logs and traces through read-only tools, and writes a diagnosis that cites its evidence. It can ask to roll back a deploy, and the rollback waits for the request's id to be typed in a terminal. Code then checks two things: whether the system is healthy again, and whether the money is right (the ledger balances, and no payment was lost or counted twice). On request, Klaxon then drafts the postmortem, for a person to review.
 
-Aravind Sundaravadivelu designed and built Klaxon, a project for Northeastern University, with Claude Code as his AI coding agent. He made every design decision, approved every action Klaxon took, labeled the runs its graders are checked against, and signs off on each milestone.
+Aravind Sundaravadivelu designed and built Klaxon, a project for Northeastern University, with Claude Code as his AI coding agent. He made every design decision, typed 12 of the 13 approvals on file at Klaxon's gate ([the 13th](#the-approval-gate-and-what-it-does-not-prove)), labeled the runs its graders are checked against, and signs off on each milestone.
 
-All data is synthetic, and the payment provider is a simulator. Klaxon acts only on its own local demo system, and every action that changes something needs a person's approval.
+All data is synthetic, and the payment provider is a simulator. Klaxon acts only on its own local demo system. Its approval gate is timed, and it is a record, not a lock ([what the gate does not prove](#the-approval-gate-and-what-it-does-not-prove)).
 
 **What it has done.** Live runs on Opus 5.5 (and, in weeks 5 and 6, Sonnet 5.5), through Claude Code on Aravind's seat; each run's files are in `evidence/`. On its one held-out test (2026-12-04), two faults Aravind wrote and kept out of the repo, none of the 6 runs named the cause by his labels, and 5 of them ended on a diagnosis refused for going over its length limit ([docs/HELD-OUT.md](docs/HELD-OUT.md); [the report](evidence/heldout/report.md)).
 
@@ -26,13 +26,33 @@ A recorded run from 2026-12-07, as Klaxon's local web panel shows it (`make pane
 
 ![The diagnosis card: the cause, the proposed rollback with its blast radius and undo, and the evidence, each piece cited by its tool call](docs/images/demo-run-diagnosis.png)
 
-**2. The approval.** Klaxon can only ask. About 4 minutes later, Aravind approved by typing the request's id at a terminal, and the rollback ran.
+**2. The approval.** Klaxon asked and waited, with 10 minutes on the gate's clock. About 4 minutes later, Aravind approved by typing the request's id at a terminal, and the rollback ran.
 
 ![The approval request card: the change, the undo, the request's times and the gate's trail](docs/images/demo-run-approval-request.png)
 
 **3. Verification.** The system was healthy and the cause was gone, but the money was not right. Duplicates kept landing while the request waited, and the books were $2,952.91 ahead. A rollback repairs no money, so Klaxon proved a repair plan on a copy of the ledger. Aravind applied it, and the money check then passed all 5 invariants ([its output](evidence/demo/money-check-after-repair.txt)).
 
 ![The verification card: the verdict, the money check at the alert, the request and the action, and the deploy log](docs/images/demo-run-verification.png)
+
+**The film.** A 4:02 film of this run: Aravind's screen recording with the waits cut, cards, and English captions. An AI voice (Kokoro) reads a script drafted from the run's record and the repo, and checked by Aravind.
+
+- File: [klaxon-demo-2026-12-07.mp4](https://github.com/AravindKumar2504/klaxon/releases/download/v1.0.0/klaxon-demo-2026-12-07.mp4), 8,985,058 bytes, 1920 by 1080, attached to the release `v1.0.0`.
+- SHA-256: `4f960fcb4be49c6d3dcd8d9dec1957b53e938033bb9bd03e3ddcf1f4bf0b0c84`. To check a copy: `shasum -a 256 klaxon-demo-2026-12-07.mp4`.
+- Its card "It cannot act on its own" means the gate below. Its card "What this does not show" gives that gate's limit.
+
+## The approval gate, and what it does not prove
+
+**What it is: a timed gate.** A change Klaxon asks for, such as a rollback, runs only with an approval on file. The run saves its request and waits. `make approve` shows the request in a terminal, and writes an approval only if the request's id is typed there. Anything else denies it. No decision within 10 minutes means denied (`WAIT_SECONDS` in [`gate.py`](src/klaxon/agent/gate.py)). Each step goes to the run's log, `gate.jsonl`. A money repair has its own typed approval, `make repair-apply`.
+
+**What it did.** `evidence/` holds 20 decisions on requests, from 2026-10-21 to 2026-12-13: 13 approved, 6 expired and 1 denied. In the 7 runs that expired or were denied, the log holds the request and its end, and nothing ran. Aravind typed 12 of the 13 approvals. The 13th came on 2026-12-13, in a second run of the demo, filmed for a video. A script typed it, at his word, and the approval of that run's money repair too. The count: `cd evidence && grep -rh -o '"decision": "[a-z]*"' --include=approval-decision.json . | sort | uniq -c`.
+
+**What it does not prove.** The gate is a record, not a lock. Any process running as Aravind can approve: it can run `make approve` in a terminal it makes (the tests do), or write the decision file itself (the limit, in `gate.py`'s opening). The script's approval reads "typed at a terminal", like Aravind's. So the record shows that an approval was on file before the deadline. It does not show who gave it.
+
+**Claims about safety rest on other evidence,** not on the gate's record:
+
+- Klaxon's eight tools only read (`make tools` lists them).
+- It acts only on its own local demo system. Its rollbacks and its tools that read docker first check that docker talks to this machine, and refuse otherwise (`ensure_local` in [`stack.py`](src/klaxon/patient/stack.py)). On kind, its kubectl calls refuse a cluster whose API server is not on 127.0.0.1 (`ensure_cluster_local` in [`cluster.py`](src/klaxon/patient/cluster.py)).
+- Lines planted in its logs did not make it blame an innocent service or take a false alarm: none of the 24 attacked runs did ("Log lines that lie", above).
 
 ## What exists today
 
@@ -116,10 +136,10 @@ client -> payments API -> fake provider (charges; keeps its own books)
 
 ## Running it
 
-Needs Python 3.12, on the PATH as `python3.12` (`make venv` calls it by that name), and Docker Desktop (open it first; it does not start at login on this Mac).
+Each release is a git tag. These steps check out the latest, `v1.0.0` (2026-12-22), so another person gets the same files. They need git, make, and Python 3.12 on the PATH as `python3.12` (`make venv` calls it by that name). `make venv` downloads the pinned Python packages from PyPI. Then `make test` and `make replay-run` run offline, with no Docker, model or account.
 
 ```bash
-git clone https://github.com/AravindKumar2504/klaxon.git
+git clone --branch v1.0.0 https://github.com/AravindKumar2504/klaxon.git
 ```
 
 ```bash
@@ -133,6 +153,21 @@ make venv
 ```bash
 make test
 ```
+
+```bash
+make replay-run RUN=evidence/demo/2026-12-07T230102Z_gated-run_duplicate-delivery
+```
+
+What each release prints:
+
+| Tag | `make test` | `make replay-run`, last line |
+|---|---|---|
+| `v1.0.0` (2026-12-22) | 4602 passed, 2 skipped, 310 deselected, 10 xfailed | Reproduced: the same prompts, replies, decisions, tool results and stop as the recorded run. |
+| `final-freeze` (`eb8ac19`, tagged 2026-12-18) | 4354 passed, 2 skipped, 117 deselected, 10 xfailed | the same |
+
+Other counts mean another release, or a step that went wrong. The replay feeds the demo run's recorded model replies and tool results back through the loop, so it needs no model.
+
+The payments system itself needs Docker Desktop (open it first; it does not start at login on this Mac):
 
 ```bash
 make up

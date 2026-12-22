@@ -1,9 +1,8 @@
-"""Klaxon: an AI on-call engineer for a payments system (in progress).
+"""Klaxon: an AI on-call engineer for a payments system.
 
-So far: a synthetic payments system (the "patient") running in Docker Compose, the money check Klaxon
-will use to verify fixes, three faults with known causes, and (week 3) Klaxon's read-only tools, served
-over MCP, the model adapters, the trace recorder, and a first agent loop that investigates an alert and
-ends in a diagnosis. It acts on nothing yet: a fix is only proposed.
+It investigates an alert through read-only tools, writes a diagnosis that cites its evidence, and can ask to roll
+a deploy back, through a timed approval gate (klaxon.agent.gate). Code then checks the system's health and its
+money. README.md says what exists and what ran.
 """
 
-__version__ = "0.0.1"
+__version__ = "1.0.0"
