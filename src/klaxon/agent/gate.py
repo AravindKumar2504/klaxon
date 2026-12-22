@@ -7,11 +7,12 @@ For a run whose diagnosis names an action (fix_action, klaxon.agent.contract):
        and nobody is asked.
     2. The run saves an approval request in its folder (approval-request.json), says how to answer it, and waits.
     3. In his own terminal, Aravind runs `make approve RUN=<folder>`. It shows the request, and he types the
-       request's id to approve it; anything else denies it. The command refuses unless it can read from a
-       terminal, so a process without one (Claude's shell, for one) cannot approve. Under the request it shows the
-       damage clock (week 9, item 2; klaxon.checks.damage_clock): the money as code read it while the request
-       waits, and its growth a minute. The reading shown goes in the log line of the decision; the request, and
-       its SHA-256, do not change.
+       request's id to approve it; anything else denies it, Ctrl-C and the end of input too (since 2026-12-21:
+       before, Ctrl-C wrote nothing, and the request stayed open until it expired). The command refuses unless it
+       can read from a terminal, so a process without one (Claude's shell, for one) cannot approve. Under the
+       request it shows the damage clock (week 9, item 2; klaxon.checks.damage_clock): the money as code read it
+       while the request waits, and its growth a minute. The reading shown goes in the log line of the decision; the
+       request, and its SHA-256, do not change.
     4. No decision within 10 minutes means denied (by the wall clock too: a Mac's other clock stops while it
        sleeps). A decision counts only for the request it names, whole: one that names another request, or this
        one changed after it was saved, is denied. A run that stops while it waits closes its request with a denial.
@@ -83,6 +84,8 @@ DECISION_KEYS = {"label", "request_id", "request_sha256", "decision", "at", "how
 REQUEST_LABEL = "An approval request from Klaxon: a write action that runs only if a person approves it."
 DECISION_LABEL = "A decision on one approval request."
 TYPED = "typed at a terminal"
+INTERRUPTED = "Ctrl-C at the prompt, at a terminal"  # a denial (2026-12-21, the 12/19 review)
+NO_ANSWER = "no answer: the input ended, at a terminal"  # Ctrl-D, or a terminal that closed: a denial
 BY = "Klaxon, approved request"  # how the deploy log names a deploy the gate ran, before the request's id
 
 
@@ -278,14 +281,15 @@ def make_request(
 
 def judge(found: Mapping | None, request: Mapping) -> Decision:
     """What a decision file means for this request: approved only when it names this request, whole, and was made
-    before the request expired. Anything else is a denial."""
+    before the request expired; at its expiry second it is late, as make approve and the waiter take it (2026-12-21).
+    Anything else is a denial."""
     if found is None:
         return Decision("denied", "the decision file cannot be read", "")
     at = found.get("at", "")
     if found.get("request_id") != request["id"] or found.get("request_sha256") != request["sha256"]:
         return Decision("denied", "the decision names another request, or this one changed", str(at))
     try:
-        late = _seconds(at) > _seconds(request["expires_at"])
+        late = _seconds(at) >= _seconds(request["expires_at"])
     except GateError:
         return Decision("denied", "the decision has no time this gate writes", str(at))
     if found.get("decision") == "approved":
@@ -645,7 +649,8 @@ def approve(
     open_terminal: Callable[[], Terminal | None] = Terminal.open,
     now: Callable[[], float] = time.time,
 ) -> int:
-    """make approve: show the folder's request in a terminal, and take the typed answer. 0 when a decision was
+    """make approve: show the folder's request in a terminal, and take the typed answer. Anything but the request's
+    id denies it: Ctrl-C at the prompt and the end of input too, so no later yes can count. 0 when a decision was
     written; 1 when there was nothing left to decide; 2 when it was refused."""
     folder = Path(folder).expanduser()
     terminal = open_terminal()
@@ -674,18 +679,30 @@ def approve(
     readings, shown_at = damage_clock.load(folder), now()  # week 9, item 2: the run's clock, while the request waits
     terminal.write("\n".join(_clock_line(line) for line in damage_clock.lines(readings, shown_at)) + "\n\n")
     shown = damage_clock.shown(readings, shown_at)  # logged with the decision: the reading, and its age, as shown
-    answer = terminal.ask(f"Type {request['id']} to approve it. Anything else denies it: ")
+    try:
+        answer: str | None = terminal.ask(f"Type {request['id']} to approve it. Anything else denies it: ")
+    except KeyboardInterrupt:  # the 12/19 review: it wrote nothing, so a yes could still come until the expiry
+        answer = None
+        terminal.write("\n")
     if now() >= _seconds(request["expires_at"]):
         terminal.write("It expired while you read it: nothing was approved.\n")
         return 1
-    approved = answer.strip() == request["id"]
+    approved = answer is not None and answer.strip() == request["id"]
+    if approved:
+        how = TYPED
+    elif answer is None:
+        how = INTERRUPTED
+    elif answer == "":  # a line always ends with a newline: only the end of input gives nothing
+        how = NO_ANSWER
+    else:
+        how = f"not the request's id, {TYPED}"
     decision = {
         "label": DECISION_LABEL,
         "request_id": request["id"],
         "request_sha256": request["sha256"],
         "decision": "approved" if approved else "denied",
         "at": utc(now()),
-        "how": TYPED if approved else f"not the request's id, {TYPED}",
+        "how": how,
     }
     written = _create_once(folder / DECISION, decision)
     if written is None:
@@ -703,6 +720,8 @@ def approve(
     )
     if approved:
         terminal.write("Approved. The run acts now, if the stack still is as it was planned on.\n")
+    elif answer is None:
+        terminal.write("Interrupted: denied. Nothing runs.\n")
     else:
         terminal.write("Denied. Nothing runs.\n")
     return 0

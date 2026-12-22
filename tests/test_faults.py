@@ -678,6 +678,18 @@ def test_a_held_out_fault_that_fails_says_how_to_clear_what_is_left(monkeypatch,
     assert "make fault-clear FAULT=offset-advanced" in err and s.calls[-1] == ("start", "ledger-consumer")
 
 
+def test_a_deploy_that_could_not_be_made_says_how_to_clear_what_is_left(monkeypatch, capsys):
+    # A docker error before a deploy changed anything is now deploys.DeployNotMade, a DeployError (2026-12-21): the
+    # command still says what failed and how to clear, as it did when it was docker's StackError.
+    docker = FakeDocker()
+    docker.ps_fails = deploys.stack.StackError("docker compose ps failed (1): made up")
+    monkeypatch.setattr(faults, "LocalStack", lambda: LocalStack(deployer=docker.deployer()))
+    assert faults.main(["inject", "poison-message"]) == 2
+    err = capsys.readouterr().err
+    assert "Could not inject poison-message: docker compose ps failed (1): made up" in err
+    assert "make fault-clear FAULT=poison-message" in err and docker.ups() == []
+
+
 def test_a_stop_and_a_start_are_not_deploys_and_act_only_on_this_macs_project():
     seen = []
     s = LocalStack(compose=lambda *args, env=None: seen.append(args) or "", ensure_local=lambda: seen.append("local"))

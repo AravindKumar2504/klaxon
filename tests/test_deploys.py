@@ -2,6 +2,7 @@
 the log keeps, and what it refuses to trust."""
 
 import json
+import subprocess
 import threading
 from pathlib import Path
 
@@ -132,6 +133,93 @@ def test_a_deploy_that_fails_logs_nothing():
     with pytest.raises(deploys.stack.StackError):
         docker.deployer().deploy("ledger-consumer", NAIVE, by="klaxon.faults")
     assert DeployLog().records() == []
+
+
+@pytest.mark.parametrize(
+    "lost",
+    [
+        deploys.stack.StackError("docker compose ps failed (1): made up"),
+        subprocess.TimeoutExpired(["/usr/local/bin/docker", "compose", "ps"], 600),
+        None,  # docker answers, but lists no container
+    ],
+)
+def test_a_deploy_whose_new_container_cannot_be_read_is_logged_all_the_same_its_container_not_known(lost):
+    # The 12/19 review: `compose up` had run, but the line was skipped, against this file's own promise.
+    docker = FakeDocker()
+    old = docker.containers["ledger-consumer"][0]
+    real = docker.compose
+
+    def compose(*args, env=None):
+        if args[:2] == ("ps", "--quiet") and docker.ups():  # after `up`, docker cannot say what runs
+            if lost is None:
+                return ""
+            raise lost
+        return real(*args, env=env)
+
+    docker.compose = compose
+    with pytest.raises(DeployError, match="its new container could not be read: the deploy log says so") as raised:
+        docker.deployer().deploy("ledger-consumer", NAIVE, by="klaxon.faults")
+    assert not isinstance(raised.value, deploys.DeployNotMade)  # it changed something: never "not run"
+    (record,) = DeployLog().records()
+    assert (record.container, record.settings) == (None, None)
+    assert (record.replaced_container, record.replaced_settings, record.by) == (
+        old,
+        GOOD["ledger-consumer"],
+        "klaxon.faults",
+    )
+
+
+@pytest.mark.parametrize(
+    "where, failure, said",
+    [
+        ("local", deploys.stack.StackError("refusing: docker points at 'tcp://x:2376', not this machine"), "refusing"),
+        (
+            "local",
+            subprocess.TimeoutExpired(["/usr/local/bin/docker", "context"], 600),
+            "^docker did not answer within 600 s$",
+        ),
+        ("ps", deploys.stack.StackError("docker compose ps failed (1): made up"), "docker compose ps failed"),
+        (
+            "ps",
+            subprocess.TimeoutExpired(["/usr/local/bin/docker", "compose", "ps"], 600),
+            "^docker did not answer within 600 s$",
+        ),
+        ("settings", None, "must be one of"),
+    ],
+)
+def test_what_fails_before_compose_up_is_a_deploy_not_made(where, failure, said):
+    # The 12/19 review: docker's errors and a docker that did not answer, before anything changed, read as failures.
+    docker = FakeDocker()
+
+    def fails():
+        raise failure
+
+    if where == "local":
+        docker.ensure_local = fails
+    elif where == "ps":
+        docker.ps_fails = failure
+    wanted = NAIVE | {"LEDGER_HANDLER": "sometimes"} if where == "settings" else NAIVE
+    with pytest.raises(deploys.DeployNotMade, match=said):
+        docker.deployer().deploy("ledger-consumer", wanted, by="klaxon.faults")
+    assert docker.ups() == [] and DeployLog().records() == []
+
+
+def test_a_deploy_that_expects_a_line_of_a_log_it_cannot_read_is_not_made():
+    docker = FakeDocker()
+    deployer = docker.deployer()
+    first = deployer.deploy("ledger-consumer", NAIVE, by="klaxon.faults")
+    with open(DeployLog().path, "a") as handle:
+        handle.write("{edited by hand\n")
+    expect = deploys.Expect(first.container, NAIVE, first.seq)
+    with pytest.raises(deploys.DeployNotMade, match="the deploy log has a line it cannot read"):
+        deployer.deploy("ledger-consumer", GOOD["ledger-consumer"], by="Klaxon", expect=expect)
+    assert len(docker.ups()) == 1
+
+
+def test_a_line_whose_container_is_not_known_reads_as_such():
+    log = DeployLog()
+    log.path.write_text(_line(container=None, settings=None) + "\n")
+    assert (log.latest("ledger-consumer").container, log.latest("ledger-consumer").settings) == (None, None)
 
 
 def test_the_latest_deploy_is_the_last_one_of_that_service():

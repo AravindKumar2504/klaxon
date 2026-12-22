@@ -28,7 +28,7 @@ from klaxon.agent import mcp_client as mc
 from klaxon.agent import model as m
 from klaxon.agent.contract import Reading, ToolCall
 from klaxon.agent.model import Message, Recording, ScriptedModel
-from klaxon.agent.tools import HOME, ToolUnavailable, make_tools
+from klaxon.agent.tools import HOME, MAX_DEPTH, ToolUnavailable, clean, make_tools
 from klaxon.agent.trace import read_trace
 from tests.agent.inprocess import InProcess
 
@@ -793,7 +793,7 @@ def test_a_replay_whose_tool_results_were_changed_says_where_it_went_another_way
     path.write_text(json.dumps(header) + "\n" + json.dumps(called) + "\n")
     result, whole, differences = loop.replay(tmp_path / "run", tmp_path / "replay.jsonl")
     assert result.reason == "model_error"  # the changed result changed the prompt: nothing recorded answers it
-    assert "step 2 differs in: saw, reply, error, proposed, allowed, why" in differences
+    assert "step 2 differs in: saw, reply, error, reply record, proposed, allowed, why" in differences
     assert "the recorded run stopped on diagnosed, the replay on model_error" in differences
 
 
@@ -822,6 +822,109 @@ def test_compare_finds_a_changed_decision():
     other = one | {"ran": {"tool": "b"}}
     assert loop.compare([start, one, stop], [start, other, stop]) == ["step 1 differs in: ran"]
     assert loop.compare([start, one, stop], [start, one, stop | {"diagnosis": {}}]) == ["the diagnosis differs"]
+
+
+def rewrite(path, records):
+    path.write_text("".join(json.dumps(record) + "\n" for record in records))
+
+
+def test_a_replay_says_which_recorded_calls_it_did_not_make_again(tmp_path):
+    # The 12/19 review: the judge's, the calibration's and the postmortem's replays said so, and the loop's did not.
+    record_a_run(tmp_path / "run", [tool("service_health"), diagnose("c1")])
+    for name, kind in ((loop.RECORDING, "response"), (loop.TOOL_RESULTS, "tool_call")):
+        path = tmp_path / "run" / name
+        lines = path.read_text().splitlines()
+        last = [line for line in lines if json.loads(line).get("kind") == kind][-1]
+        path.write_text("\n".join([*lines, last]) + "\n")  # its last call, recorded twice
+    result, whole, differences = loop.replay(tmp_path / "run", tmp_path / "replay.jsonl")
+    assert (result.reason, whole) == ("diagnosed", True)
+    assert differences == [
+        "1 recorded model call(s) were not asked for again",
+        "1 recorded tool call(s) were not made again",
+    ]
+
+
+@pytest.mark.parametrize(
+    "edit, difference",
+    [
+        (lambda records: records[1]["reply"].update(text="an edited reply"), "step 1 differs in: reply record"),
+        (lambda records: records[1]["reply"].update(model="another-model"), "step 1 differs in: reply record"),
+        (lambda records: records[1]["came_back"].update(text="an edited result"), "step 1 differs in: result record"),
+        (lambda records: records[-1]["totals"].update(steps=9), "the stop's totals differ"),
+        (lambda records: records[-1]["totals"]["usage"].update(output_tokens=1), "the stop's totals differ"),
+    ],
+)
+def test_a_replay_finds_an_edit_to_the_traces_readable_copies(tmp_path, edit, difference):
+    # The 12/19 review: a replay compared only each reply's and result's SHA-256, so an edit to the text a person
+    # reads beside it, or to the model, the usage or the totals, still replayed as "Reproduced".
+    record_a_run(tmp_path / "run", [tool("service_health"), diagnose("c1")])
+    path = tmp_path / "run" / loop.TRACE
+    records = read_trace(path)
+    edit(records)
+    rewrite(path, records)
+    result, whole, differences = loop.replay(tmp_path / "run", tmp_path / "replay.jsonl")
+    assert (result.reason, whole, differences) == ("diagnosed", True, [difference])
+
+
+def test_a_replay_leaves_out_the_totals_only_the_clock_gives(tmp_path):
+    record_a_run(tmp_path / "run", [tool("service_health"), diagnose("c1")])
+    path = tmp_path / "run" / loop.TRACE
+    records = read_trace(path)
+    records[-1]["totals"].update(seconds=999.0, tool_seconds=99.0, note="a note")  # a replay takes no time
+    rewrite(path, records)
+    assert loop.replay(tmp_path / "run", tmp_path / "replay.jsonl")[1:] == (True, [])
+
+
+def test_a_result_the_server_cut_reaches_the_model_with_the_servers_own_counts(tmp_path):
+    # The 12/19 review: the loop cut each result a second time, and rewrote what the server said it left out.
+    sent = clean({"message": "x" * 5000, "lines": ["y"] * 150, "labels": {f"k{n}": n for n in range(50)}})
+    assert sent["message"].endswith("...[4000 more characters]") and sent["lines"][-1] == "...[50 more items]"
+    model = ScriptedModel([tool(), diagnose("c1")])
+    loop.investigate(ALERT, model, RawTools(mc.ToolResult(json.dumps(sent), False)), tmp_path / "t.jsonl")
+    assert json.loads(model.calls[1][1][-1].content.split("\n")[2])["result"] == sent
+    assert read_trace(tmp_path / "t.jsonl")[0]["extra"]["loop"][loop.CUTS_RESULTS_AGAIN] is False
+    assert loop.for_the_model(json.dumps(sent)) == (sent, False)  # one cut, the server's, unless told otherwise
+
+
+def test_the_second_cut_runs_before_the_fix_had_is_kept_for_their_replays():
+    sent = json.dumps(clean({"message": "x" * 5000, "lines": ["y"] * 150, "labels": {f"k{n}": n for n in range(50)}}))
+    shown, cut = loop.for_the_model(sent, cut_again=True)
+    assert shown == clean(json.loads(sent)) and not cut
+    assert shown["message"].endswith("...[25 more characters]")  # the count of the server's own note, not the text's
+    assert shown["lines"][-1] == "...[1 more items]" and shown["labels"]["..."] == "1 more keys"
+
+
+def test_the_one_cleaning_left_still_drops_hidden_characters_in_keys_and_stops_at_the_servers_depth():
+    nested = {"a": "b"}
+    for _ in range(MAX_DEPTH + 3):
+        nested = {"a": nested}
+    shown, _ = loop.for_the_model(json.dumps({f"{HOME}/k\u202e": "v\x1b", "in a list": ["a\u202eb"], "deep": nested}))
+    assert shown == {"~/k": "v", "in a list": ["ab"], "deep": clean(nested, 1)}
+    assert "...[nested too deeply]" in json.dumps(shown)
+
+
+def test_a_run_recorded_before_the_fix_replays_with_the_second_cut_it_had(tmp_path):
+    long = {"service_health": {"services": [{"service": "ledger-consumer", "note": "x" * 5000}]}}
+    folder = tmp_path / "run"
+    folder.mkdir()
+    model = MadeUpLive(Recording(folder / loop.RECORDING), [tool("service_health"), diagnose("c1")])
+    tools = mc.RecordedTools(Served(long).client, folder / loop.TOOL_RESULTS)
+    assert loop.investigate(ALERT, model, tools, folder / loop.TRACE, cut_again=True).reason == "diagnosed"
+    records = read_trace(folder / loop.TRACE)
+    assert records[0]["extra"]["loop"].pop(loop.CUTS_RESULTS_AGAIN) is True  # an old run's trace does not say
+    rewrite(folder / loop.TRACE, records)
+    assert loop.replay(folder, tmp_path / "replay.jsonl")[1:] == (True, [])
+    records[0]["extra"]["loop"][loop.CUTS_RESULTS_AGAIN] = False  # cut once, it would not be the run it was
+    rewrite(folder / loop.TRACE, records)
+    result, whole, differences = loop.replay(folder, tmp_path / "again.jsonl")
+    assert result.reason == "model_error" and "step 1 differs in: came_back, result record" in differences
+
+
+@pytest.mark.parametrize("value", ["yes", 1, 0, None, []])
+def test_a_trace_that_says_neither_true_nor_false_about_the_second_cut_is_refused(value):
+    with pytest.raises(ValueError, match="cuts_results_again"):
+        loop.recorded_cut_again({loop.CUTS_RESULTS_AGAIN: value})
+    assert loop.recorded_cut_again({}) is True and loop.recorded_cut_again({loop.CUTS_RESULTS_AGAIN: False}) is False
 
 
 # The command line
@@ -1008,7 +1111,7 @@ def test_a_tool_server_too_slow_to_start_stops_the_run_on_its_time_budget(tmp_pa
     silent = mc.McpClient(command=[sys.executable, str(Path(__file__).with_name("fake_mcp_server.py")), "silent"])
     started = time.monotonic()
     result = loop.investigate(ALERT, ScriptedModel([]), silent, tmp_path / "t.jsonl", loop.Budgets(seconds=1))
-    assert result.reason == "time_budget" and time.monotonic() - started < 2.5
+    assert result.reason == "time_budget" and time.monotonic() - started < 15  # the fake starts after 30 s
     assert result.detail.startswith("McpTimeout: the tool server did not start within 1.0 s")
 
 

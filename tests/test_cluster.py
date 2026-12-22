@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -1091,7 +1092,8 @@ class MadeUpCluster:
         # None, or "moved" (another change got there first), "other", or "applied" (applied, its answer lost)
         self.refuse = None
         self.moves_after_read = False  # a change by hand lands right after the next read of the Deployment
-        self.down = None  # None, or the kubectl call that fails: "get" or "rollout"
+        # None, or the kubectl call that fails: "get", "rollout", "get after the patch", or "hangs" (every get)
+        self.down = None
 
     def _set(self, revision: int) -> dict:
         template = {"spec": {"containers": [{"name": "payments-api", "env": json.loads(json.dumps(self.env))}]}}
@@ -1127,6 +1129,10 @@ class MadeUpCluster:
         self.calls.append(list(args))
         if self.down == "get" and args[0] == "get":
             raise cluster.ClusterError("kubectl get failed (1): made up")
+        if self.down == "get after the patch" and args[0] == "get" and self.revision > 1:
+            raise cluster.ClusterError("kubectl get failed (1): made up")
+        if self.down == "hangs" and args[0] == "get":
+            raise subprocess.TimeoutExpired(["/opt/homebrew/bin/kubectl", *args], timeout)
         if args[:2] == ("get", "deployment"):
             answer = json.dumps(self.deployment())
             if self.moves_after_read:  # REFUND_CONNECTION set by hand, just after this read
@@ -1277,7 +1283,7 @@ def test_a_kind_deploy_that_expects_what_no_longer_runs_changes_nothing(tmp_path
     assert not [c for c in made_up.calls if c[0] == "patch"]
 
 
-@pytest.mark.parametrize("refuse, error", [("moved", "DeployChanged"), ("other", "DeployError")])
+@pytest.mark.parametrize("refuse, error", [("moved", "DeployChanged"), ("other", "DeployNotMade")])
 def test_a_patch_the_cluster_refuses_deploys_nothing_and_says_whether_the_deployment_moved(tmp_path, refuse, error):
     made_up = MadeUpCluster()
     made_up.refuse = refuse
@@ -1285,6 +1291,29 @@ def test_a_patch_the_cluster_refuses_deploys_nothing_and_says_whether_the_deploy
         deployer(tmp_path, made_up).deploy("payments-api", GOOD_API | {"REFUND_CONNECTION": "kept"}, by="x")
     assert type(raised.value).__name__ == error
     assert cluster.deploys.DeployLog(tmp_path / "deploys-kind.jsonl").records() == []
+
+
+def test_a_kind_rollout_whose_new_revision_cannot_be_read_is_logged_all_the_same_its_revision_not_known(tmp_path):
+    # As on Compose (the 12/19 review): the rollout was done, so the deploy log keeps its line.
+    made_up = MadeUpCluster()
+    made_up.down = "get after the patch"
+    bad = GOOD_API | {"CHARGE_AMOUNT_UNIT": "dollars"}
+    with pytest.raises(
+        deploys.DeployError, match="its new revision could not be read: the deploy log says so"
+    ) as raised:
+        deployer(tmp_path, made_up).deploy("payments-api", bad, by="klaxon.faults")
+    assert not isinstance(raised.value, deploys.DeployNotMade)  # it changed something: never "not run"
+    (record,) = deploys.DeployLog(tmp_path / "deploys-kind.jsonl").records()
+    assert (record.container, record.settings, record.replaced_settings) == (None, None, GOOD_API)
+
+
+def test_a_kubectl_that_does_not_answer_before_the_patch_is_a_deploy_not_made(tmp_path):
+    made_up = MadeUpCluster()
+    made_up.down = "hangs"
+    with pytest.raises(deploys.DeployNotMade, match="^kubectl did not answer within 600 s$"):
+        deployer(tmp_path, made_up).deploy("payments-api", GOOD_API | {"REFUND_CONNECTION": "kept"}, by="x")
+    assert not [c for c in made_up.calls if c[0] in ("patch", "rollout")]
+    assert deploys.DeployLog(tmp_path / "deploys-kind.jsonl").records() == []
 
 
 def test_a_kind_deploy_needs_each_setting_in_the_manifest_already(tmp_path):

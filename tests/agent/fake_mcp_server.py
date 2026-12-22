@@ -12,6 +12,9 @@ import time
 
 MODE = sys.argv[1]
 FILE = sys.argv[2] if len(sys.argv) > 2 else None
+# How long "silent" and "slow" keep the client waiting: far past every bound a test sets on the client, so a client
+# that waited shows on any machine, and a slow machine never fails a client that did not (the 12/19 review).
+NEVER = 30
 TOOL = {
     "name": "service_health",
     "title": "Service health",
@@ -33,7 +36,7 @@ def answer(request, result):
 
 def initialize(request):
     if MODE == "silent":
-        time.sleep(3)
+        time.sleep(NEVER)
         sys.exit(0)
     if MODE == "stderr-flood":
         for _ in range(40):
@@ -61,7 +64,7 @@ def tools_call(request):
         with open(FILE, "a") as out:
             out.write(json.dumps(request["params"]) + "\n")
     if MODE == "slow":
-        time.sleep(3)
+        time.sleep(NEVER)
     elif MODE == "exit-on-call":
         sys.stderr.write("fake server: giving up on purpose\n")
         sys.stderr.flush()

@@ -199,6 +199,54 @@ def test_spaces_and_the_enter_key_around_the_id_still_approve(tmp_path):
     assert decision(tmp_path)["decision"] == "approved"
 
 
+def ctrl_c():
+    raise KeyboardInterrupt
+
+
+def approve_named(folder, terminal, time):
+    """make approve, where a Ctrl-C that goes on up fails the test by name: pytest would take it for its own Ctrl-C,
+    and stop with no test named."""
+    try:
+        return gate.approve(folder, lambda: terminal, time)
+    except KeyboardInterrupt:
+        pytest.fail("Ctrl-C at the prompt went on up: make approve wrote nothing")
+
+
+def test_ctrl_c_at_the_prompt_denies_the_request_so_no_later_yes_counts(tmp_path):
+    # The 12/19 review: Ctrl-C wrote nothing, and the request could still be approved until it expired.
+    request = saved_request(tmp_path)
+    terminal = ScriptedTerminal(request["id"], during=ctrl_c)
+    assert approve_named(tmp_path, terminal, Clocks().time) == 0
+    written = decision(tmp_path)
+    assert (written["decision"], written["how"]) == ("denied", gate.INTERRUPTED)
+    assert events(tmp_path) == ["denied"] and "Interrupted: denied. Nothing runs." in "".join(terminal.shown)
+    assert gate.approve(tmp_path, lambda: ScriptedTerminal(request["id"]), Clocks().time) == 1  # decided already
+    clocks = Clocks()
+    found = gate.wait(tmp_path, request, 600, clocks.monotonic, clocks.sleep, clocks.time)
+    assert (found.decision, found.how) == ("denied", gate.INTERRUPTED)
+
+
+def test_the_end_of_input_at_the_prompt_is_a_denial_that_says_so(tmp_path):
+    saved_request(tmp_path)
+    terminal = ScriptedTerminal()  # nothing to read: "", as a terminal gives at the end of input
+    assert gate.approve(tmp_path, lambda: terminal, Clocks().time) == 0
+    assert (decision(tmp_path)["decision"], decision(tmp_path)["how"]) == ("denied", gate.NO_ANSWER)
+    assert "Denied. Nothing runs." in "".join(terminal.shown)
+
+
+def test_ctrl_c_after_the_request_expired_writes_nothing(tmp_path):
+    clocks = Clocks()
+    request = saved_request(tmp_path, clocks)
+
+    def expires_then_ctrl_c():
+        clocks.wall += gate.WAIT_SECONDS
+        raise KeyboardInterrupt
+
+    terminal = ScriptedTerminal(request["id"], during=expires_then_ctrl_c)
+    assert approve_named(tmp_path, terminal, clocks.time) == 1
+    assert not (tmp_path / gate.DECISION).exists() and "It expired while you read it" in "".join(terminal.shown)
+
+
 def test_an_expired_request_cannot_be_approved(tmp_path):
     clocks = Clocks()
     request = saved_request(tmp_path, clocks)
@@ -272,6 +320,7 @@ def test_the_run_takes_an_approval_only_for_its_own_request_whole(tmp_path):
     ("written", "how"),
     [
         ({"decision": "approved", "at": "2026-10-19T09:03:21Z"}, "approved after the request expired"),
+        ({"decision": "approved", "at": "2026-10-19T09:03:20Z"}, "approved after the request expired"),  # its second
         ({"decision": "approved", "at": "yesterday"}, "the decision has no time this gate writes"),
         ({"decision": "yes"}, "the decision is not one this gate knows"),
         ({"request_id": "r-0000"}, "the decision names another request, or this one changed"),
@@ -291,6 +340,13 @@ def test_a_decision_that_is_not_one_the_gate_wrote_for_this_request_is_a_denial(
     clocks = Clocks()
     found = gate.wait(tmp_path, request, 600, clocks.monotonic, clocks.sleep, clocks.time)
     assert (found.decision, found.how) == ("denied", how)
+
+
+def test_the_gate_takes_an_approval_up_to_the_second_before_the_expiry_as_make_approve_does():
+    request = {"id": "r-1", "sha256": "s", "expires_at": "2026-10-19T09:03:20Z"}
+    found = {"request_id": "r-1", "request_sha256": "s", "decision": "approved", "how": gate.TYPED}
+    assert gate.judge(found | {"at": "2026-10-19T09:03:19Z"}, request).decision == "approved"
+    assert gate.judge(found | {"at": "2026-10-19T09:03:20Z"}, request).decision == "denied"
 
 
 @pytest.mark.parametrize("text", ["{not json", "[]", json.dumps({"decision": "approved"})])
@@ -405,6 +461,32 @@ def test_a_rollback_that_fails_in_docker_is_logged_as_failed(tmp_path):
     outcome = act(tmp_path, docker, deployer, before=breaks)
     assert outcome.result == "failed" and "did not turn healthy" in outcome.detail
     assert events(tmp_path)[-1] == "failed"
+
+
+@pytest.mark.parametrize(
+    "failure, said",
+    [
+        (StackError("docker compose ps failed (1): made up"), "nothing was done: docker compose ps failed"),
+        (
+            subprocess.TimeoutExpired(["/usr/local/bin/docker", "compose", "ps"], 600),
+            "nothing was done: docker did not",
+        ),
+    ],
+)
+def test_a_docker_that_fails_or_hangs_before_the_rollback_changed_anything_is_logged_as_not_run(
+    tmp_path, failure, said
+):
+    # The 12/19 review: under the deploy lock, before compose up, these were logged "failed", though nothing changed.
+    docker, deployer = after_a_bad_deploy()
+    ups = len(docker.ups())
+
+    def breaks():
+        docker.ps_fails = failure
+
+    outcome = act(tmp_path, docker, deployer, before=breaks)
+    assert outcome.result == "not run" and outcome.detail.startswith(said)
+    assert len(docker.ups()) == ups and docker.settings(LEDGER) == NAIVE
+    assert events(tmp_path) == ["requested", "approved", "decision taken", "running", "not run"]
 
 
 def test_a_diagnosis_that_names_no_action_asks_nothing(tmp_path):

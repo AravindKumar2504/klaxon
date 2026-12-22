@@ -842,7 +842,7 @@ def main(argv: list[str] | None = None) -> int:
     fault = get(args.name)
     try:
         done = (fault.inject if args.command == "inject" else fault.clear)(LocalStack())
-    except (httpx.HTTPError, stack.StackError, KafkaException, FaultError) as exc:
+    except (httpx.HTTPError, stack.StackError, deploys.DeployError, KafkaException, FaultError) as exc:
         print(
             f"Could not {args.command} {fault.name}: {exc}. Is the stack up (make up)? To be sure no part of the"
             f" fault is left in place: make fault-clear FAULT={fault.name}",

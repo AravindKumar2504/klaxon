@@ -19,7 +19,9 @@ run() acts, and only on a plan a person approved: the gate is its one caller. A 
 the deploy itself checks, under the deploy lock and right before it acts, that what the plan was made on still
 holds: the same latest deploy, the same container, the same settings. If anything changed, it refuses and
 changes nothing. A change made outside Klaxon's code, in the moment between that check and the deploy, is not
-stopped (deploys.py says why). The rollback is itself a deploy, logged with the request that approved it.
+stopped (deploys.py says why). What fails before the deploy changed anything, docker's errors and a docker that does
+not answer in time included, is said as such: "not run", never "failed". The rollback is itself a deploy, logged with
+the request that approved it.
 """
 
 from __future__ import annotations
@@ -30,7 +32,16 @@ from dataclasses import asdict, dataclass
 from klaxon.agent.catalog import CATALOG
 from klaxon.agent.contract import check
 from klaxon.agent.tools import clean_text
-from klaxon.patient.deploys import SERVICES, Deploy, DeployChanged, Deployer, DeployError, Expect, known_bad
+from klaxon.patient.deploys import (
+    SERVICES,
+    Deploy,
+    DeployChanged,
+    Deployer,
+    DeployError,
+    DeployNotMade,
+    Expect,
+    known_bad,
+)
 from klaxon.patient.stack import StackError
 
 
@@ -78,6 +89,8 @@ def _plan_rollback(arguments: dict, deployer: Deployer) -> Plan:
         raise ActionRefused(f"the deploy log has no deploy of {service}: there is nothing to roll back to")
     if latest.replaced_settings is None:
         raise ActionRefused(f"the deploy log does not know the settings {service} ran before its latest deploy")
+    if latest.container is None:  # its container could not be read after it: nothing to check a rollback against
+        raise ActionRefused(f"the deploy log does not know the container {service}'s latest deploy made")
     now = deployer.running(service)
     if now.container != latest.container:
         raise ActionRefused(
@@ -146,17 +159,16 @@ def plan_undo(done: Mapping, deployer: Deployer) -> Plan:
 
 def run(approved: Plan, deployer: Deployer, by: str) -> Deploy:
     """Run a plan a person approved, only if what it was made on still holds, as the deploy checks under its lock.
-    by: who approved it, for the log."""
-    try:  # what can fail before anything changes, said as such: "not run", never "failed"
-        deployer.check_local()
-        deployer.log.latest(approved.service)
-    except (DeployError, StackError) as exc:
-        raise ActionRefused(f"nothing was done: {clean_text(str(exc), 300)}") from None
+    by: who approved it, for the log. What fails before the deploy changed anything is said as such: "not run" at the
+    gate, never "failed". The deploy says which (DeployNotMade): since 2026-12-21 (the 12/19 review) docker's errors
+    and a docker that does not answer in time too, under its lock as before it, so run() checks nothing first."""
     expect = Expect(approved.container, dict(approved.from_settings), approved.undoes["seq"])
     try:
         record = deployer.deploy(approved.service, approved.to_settings, by=by, expect=expect)
     except DeployChanged:
         raise ActionRefused(f"{approved.service} changed since the request was made: nothing was done") from None
+    except DeployNotMade as exc:
+        raise ActionRefused(f"nothing was done: {clean_text(str(exc), 300)}") from None
     if record is None:  # it already runs them: the expected settings make this impossible, but never claim a deploy
         raise ActionRefused(f"{approved.service} already runs those settings: nothing was done")
     return record
