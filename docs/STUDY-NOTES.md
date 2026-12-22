@@ -1837,3 +1837,11 @@ Be ready to explain:
 - *What happens if a service has the wrong login?* It does not start. Otherwise the collector would refuse or drop all it sends, and a service with no telemetry would look healthy.
 - *What does it not cover?* Labels inside a service's own telemetry: payments-api could send a lag metric labeled `consumer="ledger"` under its own name, and a query that does not filter on `job` would count it. Profiles need a login but are not held to its name; nothing sends or reads them. The passwords are in the repo, and basic auth without TLS suits only the local demo. A container can still lock Grafana's admin out for a while by failing to sign in five times. If a held-out fault sends telemetry itself, it now needs a login: your call.
 - *How was it tested?* Offline: the collector's settings read as the collector reads them, the name check run on made-up senders, the door's rules run on every read the code makes and on 23 requests it must refuse, the live checks' scripts run against a stand-in collector and a stand-in Grafana, and 67 mutants, one per guard. Live, on Compose and on kind: the sends, the door, every listening socket, Pyroscope, and Grafana, read back through Klaxon's own tools.
+
+## The closing state (2026-12-22)
+
+Be ready to explain:
+- *What is on GitHub, and what is only on this Mac?* GitHub's `main` is `281e627`: the code at `eb8ac19`, plus the README's screenshots. The local `main` adds the cluster's guardrails, known gaps 2, 22 and 20, and the 12/19 review's small bugs. It goes up at your word, after the packet is graded.
+- *Why wait to push?* The packet's steps clone `main` and expect `make test` to print 4354 passed, its count at `eb8ac19`. The merged code prints 4602.
+- *How do you know the merges are right?* The counts add up exactly. 4469 tests passed at `c5cd914`. The bug fixes added 57 and gap 20 added 76, and the merged code passed 4602. The mutants: 1,997, plus 32 and 67, is 2,096. The one code file both sides changed had all its mutants run again, with those of the files its tests compare: 195 of 195 caught. And the live checks passed on Compose and on kind.
+- *What is still yours?* The defaults in `DECISIONS.md` (98, in seven sections), the held-out faults' two questions, and the push.

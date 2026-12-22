@@ -1619,3 +1619,15 @@ On 2026-11-25 he asked what to add beyond the rollback. Then he asked for a seco
   - **Docker ran twice before the live checks,** to try settings on the pinned image (2026-12-18, after his choice; 2026-12-22, for Pyroscope and Grafana). Nothing was pulled; every container and network was removed after.
   - **Gap 20's entry in STATUS's list is marked closed in place,** as gaps 2 and 22 were, since the live checks passed on both platforms.
   - **A question for him: the held-out faults' own files.** They are outside the repo and were not read. If one sends telemetry itself, without the injection writer, it now needs a login.
+
+## 2026-12-22 (the screenshots' push, the merges into `main`, and the closing state)
+
+- **"Yes, push them"** (Aravind, 2026-12-22 UTC, Tue Dec 22 at about 1:20 a.m., Boston time): `281e627`, the README's screenshots, was pushed on top of `eb8ac19` at 06:22 UTC. Docs and images only, so the packet's steps still print the count at `eb8ac19`. CI run 50989595201 passed.
+- **Every branch on the plan merged into the local `main`,** at his word ("let's finish with whatever we have on the plan right now", 2026-12-21): `c5cd914` (the cluster's guardrails, gaps 2 and 22), then `281e627` (`660c240`), `claude/review-bugfixes` (`7dab364`) and `claude/telemetry-logins` (`197b016`). Not pushed: that waits for his word, after the packet is graded. STATUS (The closing state, at the end) has the checks.
+- Defaults, for his review:
+  - **The order:** the branches as they were built, each on the one before it. The screenshots went in before the bug fixes, since they were on GitHub already.
+  - **Each conflict kept both sides.** Every one was a section both sides had added at a doc's end, or the README's mutant count. The earlier merge's section comes first. The count is the merged list's.
+  - **Which mutants ran again after gap 20's merge:** those of the one code file both sides changed (`cluster.py`), and of the Compose and kind files its tests hold equal, 195. Every other file was changed by one side only, and its mutants ran there.
+  - **One live check of the merged code,** on Compose and on kind, as each branch had.
+  - **STATUS line 3 now points to the closing state,** edited in place. The rest of that paragraph stands as of 2026-12-15.
+  - **"Line 141" stays as written** in the sections before this one. The README's count has been on line 157 since the screenshots' section went in above it.
